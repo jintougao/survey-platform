@@ -1,0 +1,58 @@
+######################################################################
+# Build
+
+target/
+*.class
+
+######################################################################
+# IDE
+
+### IntelliJ IDEA ###
+.idea/
+*.iws
+*.iml
+*.ipr
+
+### Eclipse / STS ###
+.apt_generated/
+.classpath
+.factorypath
+.project
+.settings/
+.springBeans
+
+### VS Code ###
+.vscode/
+
+### JRebel ###
+rebel.xml
+
+### NetBeans ###
+nbproject/private/
+nbbuild/
+nbdist/
+.nb-gradle/
+
+### Claude Code (本地个人配置) ###
+.claude/settings.local.json
+
+######################################################################
+# Runtime
+
+logs/
+*.log
+*.log.gz
+
+######################################################################
+# Others
+
+*.swp
+*.xml.versionsBackup
+.flattened-pom.xml
+
+######################################################################
+# OS
+
+.DS_Store
+Thumbs.db
+desktop.ini

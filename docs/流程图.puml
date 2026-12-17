@@ -1,0 +1,32 @@
+@startuml 图1_业务主流程_六阶段
+!theme cerulean
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName "Microsoft YaHei"
+skinparam defaultFontSize 16
+skinparam defaultFontStyle bold
+skinparam shadowing false
+skinparam roundCorner 14
+skinparam ArrowColor #37474F
+skinparam ArrowThickness 2.5
+skinparam nodesep 30
+skinparam ranksep 40
+
+title <size:22><b>图1 业务主流程（六阶段 + 分析闭环）</b></size>
+
+rectangle "① 创建问答题目\n<size:13>题型面板 · 定义校验 · 逻辑规则 · 关联科室</size>" as S1 #BBDEFB
+rectangle "② 配置问卷模板\n<size:13>模板库 · 模板版本 · 启停用</size>" as S2 #C8E6C9
+rectangle "③ 设置问卷\n<size:13>基本信息与外观 → 题目与必填\n多语言与个性化 → 答题设置与防刷</size>" as S3 #FFE0B2
+rectangle "④ 审批\n<size:13>科室领导（一级）→ 院级管理员（二级）</size>" as S4 #F8BBD0
+rectangle "⑤ 投放问卷\n<size:13>投放任务 · 渠道 · 人群\n触发规则 · 链接与二维码</size>" as S5 #B2EBF2
+rectangle "⑥ 回收问卷\n<size:13>作答 · 校验 · 唯一性 · 有效性\n回收池 · 回收数据</size>" as S6 #E1BEE7
+rectangle "分析与闭环\n<size:13>多维统计 · AI 文本 · BI · 旅程 · 驾驶舱 · AI 报告\n→ 工单整改（两级闭环）/ 表扬</size>" as CLOSE #FFF9C4
+
+S1 -right-> S2
+S2 -right-> S3
+S3 -right-> S4
+S4 -up-> S3 : 驳回\n（必填意见） #F8BBD0
+S4 -right-> S5 : 两级通过\n版本生效 #2E7D32
+S5 -right-> S6
+S6 -down-> CLOSE
+CLOSE .left.> S3 : 改进迭代\n修改基础配置需升版重审 #E65100
+@enduml

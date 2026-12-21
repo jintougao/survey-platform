@@ -39,7 +39,7 @@
 | 语言 / 运行时 | Java 17 |
 | 框架 | Spring Boot 3.5.16、Undertow（Web 容器） |
 | ORM / 数据访问 | MyBatis 3.5.19、MyBatis-Plus 3.5.16、dynamic-datasource 4.3.1、P6Spy |
-| 数据库 | MySQL 8.x（开发配置）；设计基线为达梦 DM8（方言脚本目录 `script/sql/dm/`） |
+| 数据库 | MySQL 8.x（InnoDB / utf8mb4，唯一目标库；DDL 脚本见 `script/sql/mysql/`） |
 | 缓存 / 锁 | Redis、Redisson 3.52.0、Lock4j 2.2.7 |
 | 认证鉴权 | Sa-Token 1.45.0 + RBAC（RuoYi-Vue-Plus 权限体系） |
 | 任务调度 | SnailJob 1.10.0 |
@@ -75,8 +75,9 @@ survey-platform
 
 | 文档 | 版本 | 内容 |
 |---|---|---|
-| [docs/满意度问卷系统设计.md](docs/满意度问卷系统设计.md) | v1.3 | 系统级总体设计：13 个服务模块、端到端主流程与状态流转、数据域与新增表、接口分组与权限码、安全合规（PIPL）、配置部署、验收要点（S01–S29） |
-| [docs/问卷题目架构设计.md](docs/问卷题目架构设计.md) | v2.1 | 题目域详细设计（可编码规格）：11 类题型引擎、模板与问卷版本、审批、作答提交与唯一性策略、断点续答、频控、**显式逻辑规则（跳题/选项关联/题目关联）**、表结构 DDL、接口契约、对象模型、验收用例（T01–T68） |
+| [docs/满意度问卷系统设计.md](docs/满意度问卷系统设计.md) | v1.4 | 系统级总体设计：13 个服务模块、端到端主流程与状态流转、数据域与新增表、接口分组与权限码、安全合规（PIPL）、多语言、配置部署、验收要点（S01–S31） |
+| [docs/问卷题目架构设计.md](docs/问卷题目架构设计.md) | v2.2 | 题目域详细设计（可编码规格）：11 类题型引擎、模板与问卷版本、审批、作答提交与唯一性策略、断点续答、频控、**显式逻辑规则（跳题/选项关联/题目关联）**、**多语言文本视图（survey_text 翻译表/lang 渲染）**、表结构 DDL、接口契约、对象模型、验收用例（T01–T77） |
+| [docs/问卷前端对接说明.md](docs/问卷前端对接说明.md) | — | 前端对接：管理端创建问卷与设计器（题目/逻辑规则配置校验）、作答端预渲染题目 DOM、选项变化重算可见集与回改重置、草稿、提交前本地校验与错误处理、多语言语言切换（不重置进度） |
 
 ## 快速开始
 
@@ -94,8 +95,11 @@ survey-platform
 ### 初始化与启动
 
 ```bash
-# 1）初始化基础库（RuoYi-Vue-Plus 底座脚本）
-#    先执行 script/sql/ry_vue_5.X.sql，增量升级脚本见 script/sql/update/
+# 1）初始化数据库（MySQL 8.x，共 3 类脚本：① 系统表[含初始化数据] ② 业务增量表[全量] ③ 版本增量表；全新环境按顺序执行）
+#    a. 系统表：script/sql/ry_vue_5.X.sql（RuoYi 底座；启用 SnailJob 调度时再执行 script/sql/ry_job.sql）
+#    b. 业务增量表（全量）：script/sql/mysql/survey_schema.sql → script/sql/mysql/survey_schema_ext.sql（48 张 survey_* 业务表，与系统表无重复）
+#    c. 初始化数据：script/sql/mysql/survey_init_data.sql（字典/角色/菜单权限/配置/默认审批流/触发规则，须在 a、b 之后执行）
+# 2）存量环境升级：仅按版本号顺序执行版本增量表（框架 script/sql/update/、问卷 script/sql/mysql/update/），无需重跑全量脚本
 # 2）构建
 mvn clean package -DskipTests
 

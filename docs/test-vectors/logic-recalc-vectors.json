@@ -1,0 +1,278 @@
+{
+  "meta": {
+    "schemaVersion": "1.0",
+    "docs": [
+      "docs/问卷题目架构设计.md §5.16",
+      "docs/问卷前端对接说明.md §3.3"
+    ],
+    "description": "后端 LogicPathEngine.recalculate 与前端 recalc 共享测试向量：同一份输入必须产生同一份 expect。任意一侧实现变更后，双方都必须对全量用例断言一致。",
+    "input": {
+      "questions": "按 questionNo 升序；字段 id / questionNo / questionType / required / options / optionsSchema / ruleJson",
+      "logicRules": "LogicRuleVo 形状：ruleType 1 跳题 / 2 选项关联 / 3 题目关联；srcQuestionId / targetQuestionId 引用 questions[].id，srcQuestionNo / targetQuestionNo 为对应题号（跳题定位按 targetQuestionNo）",
+      "answers": "对象，key 为 questionId 字符串；值形如 {\"options\":[...]} / {\"ratingValue\":n} / {\"text\":\"...\"}"
+    },
+    "expect": {
+      "reachedNos": "到达题 questionNo（按到达顺序）",
+      "skippedNos": "跳题跳过题 questionNo",
+      "hiddenNos": "题目关联未命中隐藏题 questionNo",
+      "optionPool": "仅列 reached 的选择型（0/1/4）题：questionNo -> 运行时选项 key 数组（保持 options 原顺序）",
+      "effectiveVisibleNos": "有效可见题 questionNo",
+      "effectiveRequiredNos": "有效必答题 questionNo",
+      "jumpEnded": "是否命中跳题终态（jumpEndFlag=1）"
+    },
+    "semantics": {
+      "priority": "跳题 > 选项关联 > 题目关联；被跳过的中间题不参与任何规则求值",
+      "unanswered": "比较型 op（eq/ne/in/notIn/gt/gte/lt/lte）对未作答一律 false；empty -> true，notEmpty -> false",
+      "requiredRule": "ruleJson.required 的 qno.* 只读本轮 reached 集内答案（路径外残留答案按未作答处理）",
+      "poolEmpty": "运行时选项池为空 -> 目标题豁免必答",
+      "hiddenWaive": "题目关联未命中 / 跳题跳过 -> 豁免必答"
+    }
+  },
+  "cases": [
+    {
+      "id": "L01",
+      "name": "单选命中跳题：跳过中间题直达目标题",
+      "questions": [
+        {"id": 101, "questionNo": 1, "questionType": 0, "required": 1, "options": [{"key": "A", "label": "是"}, {"key": "B", "label": "否"}]},
+        {"id": 102, "questionNo": 2, "questionType": 0, "required": 1, "options": [{"key": "A", "label": "a"}, {"key": "B", "label": "b"}]},
+        {"id": 103, "questionNo": 3, "questionType": 0, "required": 0, "options": [{"key": "A", "label": "a"}, {"key": "B", "label": "b"}]},
+        {"id": 104, "questionNo": 4, "questionType": 2, "required": 1, "optionsSchema": {"min": 1, "max": 5, "step": 1}}
+      ],
+      "logicRules": [
+        {"ruleType": 1, "srcQuestionId": 101, "srcQuestionNo": 1, "srcOptionKeys": ["A"], "targetQuestionId": 104, "targetQuestionNo": 4, "jumpEndFlag": 0}
+      ],
+      "answers": {"101": {"options": ["A"]}},
+      "expect": {
+        "reachedNos": [1, 4],
+        "skippedNos": [2, 3],
+        "hiddenNos": [],
+        "optionPool": {"1": ["A", "B"]},
+        "effectiveVisibleNos": [1, 4],
+        "effectiveRequiredNos": [1, 4],
+        "jumpEnded": false
+      }
+    },
+    {
+      "id": "L02",
+      "name": "跳题终态：命中即终止，后续题不参与也不列入 skipped",
+      "questions": [
+        {"id": 201, "questionNo": 1, "questionType": 0, "required": 1, "options": [{"key": "A", "label": "a"}, {"key": "B", "label": "b"}]},
+        {"id": 202, "questionNo": 2, "questionType": 0, "required": 1, "options": [{"key": "A", "label": "a"}]},
+        {"id": 203, "questionNo": 3, "questionType": 0, "required": 0, "options": [{"key": "A", "label": "a"}]}
+      ],
+      "logicRules": [
+        {"ruleType": 1, "srcQuestionId": 201, "srcQuestionNo": 1, "srcOptionKeys": ["B"], "jumpEndFlag": 1}
+      ],
+      "answers": {"201": {"options": ["B"]}},
+      "expect": {
+        "reachedNos": [1],
+        "skippedNos": [],
+        "hiddenNos": [],
+        "optionPool": {"1": ["A", "B"]},
+        "effectiveVisibleNos": [1],
+        "effectiveRequiredNos": [1],
+        "jumpEnded": true
+      }
+    },
+    {
+      "id": "L03",
+      "name": "题目关联未命中：隐藏并豁免必答，残留答案不清除也不参与求值",
+      "questions": [
+        {"id": 301, "questionNo": 1, "questionType": 0, "required": 1, "options": [{"key": "A", "label": "a"}, {"key": "B", "label": "b"}]},
+        {"id": 302, "questionNo": 2, "questionType": 0, "required": 1, "options": [{"key": "A", "label": "a"}, {"key": "B", "label": "b"}]},
+        {"id": 303, "questionNo": 3, "questionType": 0, "required": 1, "options": [{"key": "A", "label": "a"}, {"key": "B", "label": "b"}]},
+        {"id": 304, "questionNo": 4, "questionType": 0, "required": 0, "options": [{"key": "A", "label": "a"}]}
+      ],
+      "logicRules": [
+        {"ruleType": 3, "srcQuestionId": 301, "srcQuestionNo": 1, "srcOptionKeys": ["A"], "targetQuestionId": 303, "targetQuestionNo": 3}
+      ],
+      "answers": {"301": {"options": ["B"]}, "303": {"options": ["A"]}},
+      "expect": {
+        "reachedNos": [1, 2, 4],
+        "skippedNos": [],
+        "hiddenNos": [3],
+        "optionPool": {"1": ["A", "B"], "2": ["A", "B"], "4": ["A"]},
+        "effectiveVisibleNos": [1, 2, 4],
+        "effectiveRequiredNos": [1, 2],
+        "jumpEnded": false
+      }
+    },
+    {
+      "id": "L04",
+      "name": "选项关联：目标题选项池 = 自身 options ∩ 源题已选项（保持原顺序）",
+      "questions": [
+        {"id": 401, "questionNo": 1, "questionType": 1, "required": 1, "options": [{"key": "A", "label": "a"}, {"key": "B", "label": "b"}, {"key": "C", "label": "c"}]},
+        {"id": 402, "questionNo": 2, "questionType": 0, "required": 1, "options": [{"key": "A", "label": "a"}, {"key": "B", "label": "b"}, {"key": "C", "label": "c"}, {"key": "D", "label": "d"}]}
+      ],
+      "logicRules": [
+        {"ruleType": 2, "srcQuestionId": 401, "srcQuestionNo": 1, "targetQuestionId": 402, "targetQuestionNo": 2}
+      ],
+      "answers": {"401": {"options": ["C", "A"]}, "402": {"options": ["A"]}},
+      "expect": {
+        "reachedNos": [1, 2],
+        "skippedNos": [],
+        "hiddenNos": [],
+        "optionPool": {"1": ["A", "B", "C"], "2": ["A", "C"]},
+        "effectiveVisibleNos": [1, 2],
+        "effectiveRequiredNos": [1, 2],
+        "jumpEnded": false
+      }
+    },
+    {
+      "id": "L05",
+      "name": "选项关联：源题未作答 -> 目标题选项池为空、豁免必答",
+      "questions": [
+        {"id": 501, "questionNo": 1, "questionType": 1, "required": 1, "options": [{"key": "A", "label": "a"}, {"key": "B", "label": "b"}, {"key": "C", "label": "c"}]},
+        {"id": 502, "questionNo": 2, "questionType": 0, "required": 1, "options": [{"key": "A", "label": "a"}, {"key": "B", "label": "b"}, {"key": "C", "label": "c"}, {"key": "D", "label": "d"}]}
+      ],
+      "logicRules": [
+        {"ruleType": 2, "srcQuestionId": 501, "srcQuestionNo": 1, "targetQuestionId": 502, "targetQuestionNo": 2}
+      ],
+      "answers": {},
+      "expect": {
+        "reachedNos": [1, 2],
+        "skippedNos": [],
+        "hiddenNos": [],
+        "optionPool": {"1": ["A", "B", "C"], "2": []},
+        "effectiveVisibleNos": [1, 2],
+        "effectiveRequiredNos": [1],
+        "jumpEnded": false
+      }
+    },
+    {
+      "id": "L06",
+      "name": "路径外残留答案不参与 ruleJson.required（被跳过的题按未作答）",
+      "questions": [
+        {"id": 601, "questionNo": 1, "questionType": 0, "required": 1, "options": [{"key": "A", "label": "a"}, {"key": "B", "label": "b"}]},
+        {"id": 602, "questionNo": 2, "questionType": 0, "required": 0, "options": [{"key": "yes", "label": "是"}, {"key": "no", "label": "否"}]},
+        {"id": 603, "questionNo": 3, "questionType": 0, "required": 0, "options": [{"key": "X", "label": "x"}, {"key": "Y", "label": "y"}], "ruleJson": {"required": {"field": "qno.2", "op": "eq", "value": "yes"}}},
+        {"id": 604, "questionNo": 4, "questionType": 0, "required": 1, "options": [{"key": "X", "label": "x"}, {"key": "Y", "label": "y"}], "ruleJson": {"required": {"field": "qno.1", "op": "eq", "value": "A"}}}
+      ],
+      "logicRules": [
+        {"ruleType": 1, "srcQuestionId": 601, "srcQuestionNo": 1, "srcOptionKeys": ["A"], "targetQuestionId": 603, "targetQuestionNo": 3, "jumpEndFlag": 0}
+      ],
+      "answers": {"601": {"options": ["A"]}, "602": {"options": ["yes"]}, "603": {"options": ["X"]}, "604": {"options": ["X"]}},
+      "expect": {
+        "reachedNos": [1, 3, 4],
+        "skippedNos": [2],
+        "hiddenNos": [],
+        "optionPool": {"1": ["A", "B"], "3": ["X", "Y"], "4": ["X", "Y"]},
+        "effectiveVisibleNos": [1, 3, 4],
+        "effectiveRequiredNos": [1, 4],
+        "jumpEnded": false
+      }
+    },
+    {
+      "id": "L07",
+      "name": "被隐藏题的残留答案不参与 ruleJson.required",
+      "questions": [
+        {"id": 701, "questionNo": 1, "questionType": 0, "required": 1, "options": [{"key": "A", "label": "a"}, {"key": "B", "label": "b"}]},
+        {"id": 702, "questionNo": 2, "questionType": 0, "required": 0, "options": [{"key": "yes", "label": "是"}, {"key": "no", "label": "否"}]},
+        {"id": 703, "questionNo": 3, "questionType": 0, "required": 0, "options": [{"key": "X", "label": "x"}, {"key": "Y", "label": "y"}], "ruleJson": {"required": {"field": "qno.2", "op": "eq", "value": "yes"}}}
+      ],
+      "logicRules": [
+        {"ruleType": 3, "srcQuestionId": 701, "srcQuestionNo": 1, "srcOptionKeys": ["B"], "targetQuestionId": 702, "targetQuestionNo": 2}
+      ],
+      "answers": {"701": {"options": ["A"]}, "702": {"options": ["yes"]}, "703": {"options": ["X"]}},
+      "expect": {
+        "reachedNos": [1, 3],
+        "skippedNos": [],
+        "hiddenNos": [2],
+        "optionPool": {"1": ["A", "B"], "3": ["X", "Y"]},
+        "effectiveVisibleNos": [1, 3],
+        "effectiveRequiredNos": [1],
+        "jumpEnded": false
+      }
+    },
+    {
+      "id": "L08",
+      "name": "优先级：跳题跳过中间题后，中间题的选项关联/题目关联不再求值",
+      "questions": [
+        {"id": 801, "questionNo": 1, "questionType": 1, "required": 1, "options": [{"key": "A", "label": "a"}, {"key": "B", "label": "b"}, {"key": "C", "label": "c"}, {"key": "D", "label": "d"}]},
+        {"id": 802, "questionNo": 2, "questionType": 0, "required": 0, "options": [{"key": "A", "label": "a"}, {"key": "B", "label": "b"}]},
+        {"id": 803, "questionNo": 3, "questionType": 0, "required": 1, "options": [{"key": "A", "label": "a"}, {"key": "B", "label": "b"}]},
+        {"id": 804, "questionNo": 4, "questionType": 0, "required": 0, "options": [{"key": "A", "label": "a"}]},
+        {"id": 805, "questionNo": 5, "questionType": 2, "required": 1, "optionsSchema": {"min": 1, "max": 5, "step": 1}}
+      ],
+      "logicRules": [
+        {"ruleType": 2, "srcQuestionId": 801, "srcQuestionNo": 1, "targetQuestionId": 802, "targetQuestionNo": 2},
+        {"ruleType": 3, "srcQuestionId": 801, "srcQuestionNo": 1, "srcOptionKeys": ["C"], "targetQuestionId": 803, "targetQuestionNo": 3},
+        {"ruleType": 1, "srcQuestionId": 801, "srcQuestionNo": 1, "srcOptionKeys": ["B"], "targetQuestionId": 805, "targetQuestionNo": 5, "jumpEndFlag": 0},
+        {"ruleType": 1, "srcQuestionId": 801, "srcQuestionNo": 1, "srcOptionKeys": ["D"], "jumpEndFlag": 1}
+      ],
+      "answers": {"801": {"options": ["A", "B"]}},
+      "expect": {
+        "reachedNos": [1, 5],
+        "skippedNos": [2, 3, 4],
+        "hiddenNos": [],
+        "optionPool": {"1": ["A", "B", "C", "D"]},
+        "effectiveVisibleNos": [1, 5],
+        "effectiveRequiredNos": [1, 5],
+        "jumpEnded": false
+      }
+    },
+    {
+      "id": "L09",
+      "name": "多选跳题：已选项与触发选项交集非空即命中",
+      "questions": [
+        {"id": 901, "questionNo": 1, "questionType": 1, "required": 1, "options": [{"key": "A", "label": "a"}, {"key": "B", "label": "b"}, {"key": "C", "label": "c"}]},
+        {"id": 902, "questionNo": 2, "questionType": 0, "required": 0, "options": [{"key": "A", "label": "a"}]},
+        {"id": 903, "questionNo": 3, "questionType": 0, "required": 0, "options": [{"key": "A", "label": "a"}]},
+        {"id": 904, "questionNo": 4, "questionType": 0, "required": 1, "options": [{"key": "A", "label": "a"}, {"key": "B", "label": "b"}]}
+      ],
+      "logicRules": [
+        {"ruleType": 1, "srcQuestionId": 901, "srcQuestionNo": 1, "srcOptionKeys": ["B", "C"], "targetQuestionId": 904, "targetQuestionNo": 4, "jumpEndFlag": 0}
+      ],
+      "answers": {"901": {"options": ["A", "C"]}},
+      "expect": {
+        "reachedNos": [1, 4],
+        "skippedNos": [2, 3],
+        "hiddenNos": [],
+        "optionPool": {"1": ["A", "B", "C"], "4": ["A", "B"]},
+        "effectiveVisibleNos": [1, 4],
+        "effectiveRequiredNos": [1, 4],
+        "jumpEnded": false
+      }
+    },
+    {
+      "id": "L10",
+      "name": "ruleJson.required：比较型正向命中、基础 required 被规则覆盖为 false、notEmpty 命中",
+      "questions": [
+        {"id": 1001, "questionNo": 1, "questionType": 2, "required": 0, "optionsSchema": {"min": 1, "max": 5, "step": 1}},
+        {"id": 1002, "questionNo": 2, "questionType": 3, "required": 0, "textMaxLength": 200, "ruleJson": {"required": {"field": "qno.1", "op": "gte", "value": 4}}},
+        {"id": 1003, "questionNo": 3, "questionType": 0, "required": 1, "options": [{"key": "X", "label": "x"}, {"key": "Y", "label": "y"}], "ruleJson": {"required": {"field": "qno.1", "op": "eq", "value": 5}}},
+        {"id": 1004, "questionNo": 4, "questionType": 1, "required": 0, "options": [{"key": "A", "label": "a"}, {"key": "B", "label": "b"}], "ruleJson": {"required": {"field": "qno.2", "op": "notEmpty"}}}
+      ],
+      "logicRules": [],
+      "answers": {"1001": {"ratingValue": 4}, "1002": {"text": "good"}, "1004": {"options": ["A"]}},
+      "expect": {
+        "reachedNos": [1, 2, 3, 4],
+        "skippedNos": [],
+        "hiddenNos": [],
+        "optionPool": {"3": ["X", "Y"], "4": ["A", "B"]},
+        "effectiveVisibleNos": [1, 2, 3, 4],
+        "effectiveRequiredNos": [2, 4],
+        "jumpEnded": false
+      }
+    },
+    {
+      "id": "L11",
+      "name": "ruleJson.required：多选 eq 语义 = 包含该选项",
+      "questions": [
+        {"id": 1101, "questionNo": 1, "questionType": 1, "required": 0, "options": [{"key": "A", "label": "a"}, {"key": "B", "label": "b"}, {"key": "C", "label": "c"}]},
+        {"id": 1102, "questionNo": 2, "questionType": 0, "required": 0, "options": [{"key": "X", "label": "x"}, {"key": "Y", "label": "y"}], "ruleJson": {"required": {"field": "qno.1", "op": "eq", "value": "B"}}}
+      ],
+      "logicRules": [],
+      "answers": {"1101": {"options": ["A", "B"]}},
+      "expect": {
+        "reachedNos": [1, 2],
+        "skippedNos": [],
+        "hiddenNos": [],
+        "optionPool": {"1": ["A", "B", "C"], "2": ["X", "Y"]},
+        "effectiveVisibleNos": [1, 2],
+        "effectiveRequiredNos": [2],
+        "jumpEnded": false
+      }
+    }
+  ]
+}

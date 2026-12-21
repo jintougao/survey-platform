@@ -18,6 +18,7 @@ public class SurveyPlatformApplication {
         application.setApplicationStartup(new BufferingApplicationStartup(2048));
         application.run(args);
         System.out.println("(♥◠‿◠)ﾉﾞ  北大医院满意度问卷调查系统启动成功   ლ(´ڡ`ლ)ﾞ");
+        System.out.println("接口文档url： http://localhost:8090/survey/v3/api-docs ");
     }
 
 }

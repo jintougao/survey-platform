@@ -76,7 +76,6 @@ public class AuthController {
     private final ISysClientService clientService;
     private final ScheduledExecutorService scheduledExecutorService;
 
-
     /**
      * 登录方法
      *

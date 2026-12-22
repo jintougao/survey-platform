@@ -300,7 +300,7 @@
     </dependencyManagement>
 
     <modules>
-        <module>admin</module>
+        <module>server</module>
         <module>common</module>
         <module>modules</module>
     </modules>

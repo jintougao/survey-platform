@@ -1,0 +1,81 @@
+package org.dromara.survey.analysis.controller.web;
+
+import cn.dev33.satoken.annotation.SaCheckPermission;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import lombok.RequiredArgsConstructor;
+import org.dromara.common.core.domain.R;
+import org.dromara.common.log.annotation.Log;
+import org.dromara.common.log.enums.BusinessType;
+import org.dromara.common.mybatis.core.page.PageQuery;
+import org.dromara.common.mybatis.core.page.TableDataInfo;
+import org.dromara.common.web.core.BaseController;
+import org.dromara.survey.analysis.controller.web.vo.SurveyMetricVo;
+import org.dromara.survey.analysis.service.ISurveyMetricService;
+import org.dromara.survey.analysis.service.dto.SurveyMetricDto;
+import org.dromara.survey.support.crud.VoConverter;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 指标口径管理
+ */
+@Validated
+@RequiredArgsConstructor
+@RestController
+@RequestMapping("/web/metric")
+public class SurveyMetricController extends BaseController {
+
+    private final ISurveyMetricService metricService;
+
+    @SaCheckPermission("survey:metric:list")
+    @GetMapping("/page")
+    public TableDataInfo<SurveyMetricVo> page(SurveyMetricVo reqVo, PageQuery pageQuery) {
+        Page<SurveyMetricDto> page = metricService.page(VoConverter.toDto(reqVo, SurveyMetricDto.class), pageQuery);
+        return TableDataInfo.build(page.convert(dto -> VoConverter.toVo(dto, SurveyMetricVo.class)));
+    }
+
+    @SaCheckPermission("survey:metric:list")
+    @GetMapping("/{id}")
+    public R<SurveyMetricVo> getInfo(@PathVariable Long id) {
+        return R.ok(VoConverter.toVo(metricService.get(id), SurveyMetricVo.class));
+    }
+
+    @SaCheckPermission("survey:metric:add")
+    @Log(title = "指标口径", businessType = BusinessType.INSERT)
+    @PostMapping
+    public R<Long> add(@RequestBody SurveyMetricVo reqVo) {
+        return R.ok(metricService.save(VoConverter.toDto(reqVo, SurveyMetricDto.class)));
+    }
+
+    @SaCheckPermission("survey:metric:edit")
+    @Log(title = "指标口径", businessType = BusinessType.UPDATE)
+    @PutMapping
+    public R<Void> edit(@RequestBody SurveyMetricVo reqVo) {
+        metricService.update(VoConverter.toDto(reqVo, SurveyMetricDto.class));
+        return R.ok();
+    }
+
+    @SaCheckPermission("survey:metric:remove")
+    @Log(title = "指标口径", businessType = BusinessType.DELETE)
+    @DeleteMapping("/{ids}")
+    public R<Void> remove(@PathVariable List<Long> ids) {
+        metricService.remove(ids);
+        return R.ok();
+    }
+
+    @SaCheckPermission("survey:metric:edit")
+    @PostMapping("/{id}/recalc")
+    public R<Map<String, Object>> recalc(@PathVariable Long id) {
+        return R.ok(metricService.recalc(id));
+    }
+}

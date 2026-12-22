@@ -282,6 +282,20 @@
                 <version>${revision}</version>
             </dependency>
 
+            <!-- 题目引擎（无状态、可复用，仅依赖 common-core 等基础库） -->
+            <dependency>
+                <groupId>com.cmcc.survey</groupId>
+                <artifactId>question-engine</artifactId>
+                <version>${revision}</version>
+            </dependency>
+
+            <!-- 问卷业务模块（域优先包结构） -->
+            <dependency>
+                <groupId>com.cmcc.survey</groupId>
+                <artifactId>survey</artifactId>
+                <version>${revision}</version>
+            </dependency>
+
         </dependencies>
     </dependencyManagement>
 

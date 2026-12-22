@@ -1021,3 +1021,14 @@ insert into survey_ticket_trigger_rule (id, rule_code, rule_name, trigger_source
 -- select d.dept_id, d.dept_name from sys_dept d
 --   left join survey_approval_flow f on f.dept_id = d.dept_id
 --   where f.id is null;                                                                 -- 期望 0
+
+
+-- ------------------------------------------------------------
+-- 8. 增量按钮权限（对象中心只读列表权限码）
+-- ------------------------------------------------------------
+insert into sys_menu values (2169, '联系人查询', 2021, 2, '', '', '', 1, 0, 'F', '0', '0', 'survey:object:contact:list', '#', 201, 1, now(), null, null, '');
+insert into sys_menu values (2170, '联系人组查询', 2021, 3, '', '', '', 1, 0, 'F', '0', '0', 'survey:object:group:list', '#', 201, 1, now(), null, null, '');
+insert into sys_menu values (2171, '自定义字段查询', 2021, 4, '', '', '', 1, 0, 'F', '0', '0', 'survey:object:field:list', '#', 201, 1, now(), null, null, '');
+insert into sys_role_menu values (101, 2169);
+insert into sys_role_menu values (101, 2170);
+insert into sys_role_menu values (101, 2171);

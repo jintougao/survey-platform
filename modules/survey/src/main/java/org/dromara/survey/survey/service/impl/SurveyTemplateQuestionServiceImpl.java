@@ -1,0 +1,393 @@
+package org.dromara.survey.survey.service.impl;
+
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import lombok.RequiredArgsConstructor;
+import org.dromara.common.core.exception.ServiceException;
+import org.dromara.common.core.utils.StringUtils;
+import org.dromara.system.service.ISysDeptService;
+import org.dromara.survey.support.utils.JsonSupport;
+import org.dromara.survey.support.utils.SurveyAuditHelper;
+import org.dromara.survey.survey.domain.Question;
+import org.dromara.survey.survey.domain.SurveyTemplate;
+import org.dromara.survey.survey.domain.SurveyTemplateVersion;
+import org.dromara.survey.survey.domain.SurveyTemplateVersionQuestion;
+import org.dromara.survey.survey.domain.enums.QuestionEnableEnum;
+import org.dromara.survey.survey.mapper.QuestionMapper;
+import org.dromara.survey.survey.mapper.SurveyTemplateMapper;
+import org.dromara.survey.survey.mapper.SurveyTemplateVersionMapper;
+import org.dromara.survey.survey.mapper.SurveyTemplateVersionQuestionMapper;
+import org.dromara.survey.survey.service.ISurveyTemplateQuestionService;
+import org.dromara.survey.survey.service.dto.QuestionSaveDto;
+import org.dromara.survey.survey.service.dto.QuestionSaveResultDto;
+import org.dromara.survey.survey.service.dto.SurveyTemplateVersionDto;
+import org.dromara.survey.survey.support.QuestionCowSupport;
+import org.dromara.survey.survey.support.QuestionDefinitionValidator;
+import org.dromara.survey.survey.support.QuestionRuleJsonValidator;
+import org.dromara.survey.survey.support.QuestionSaveSupport;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+
+/**
+ * 模板版本题目与版本设置维护 Service 实现
+ * <p>模板题目复用题目库内容（question_id），卷内配置落 survey_template_version_question；
+ * 题目内容编辑按写时复制处理，避免影响已引用该题目的问卷/模板。</p>
+ */
+@Service
+@RequiredArgsConstructor
+public class SurveyTemplateQuestionServiceImpl implements ISurveyTemplateQuestionService {
+
+    private final SurveyTemplateMapper templateMapper;
+    private final SurveyTemplateVersionMapper templateVersionMapper;
+    private final SurveyTemplateVersionQuestionMapper templateQuestionMapper;
+    private final QuestionMapper questionMapper;
+    private final QuestionCowSupport cowSupport;
+    private final ISysDeptService deptService;
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public QuestionSaveResultDto add(Long versionId, QuestionSaveDto dto) {
+        SurveyTemplateVersion version = requireEditableVersion(versionId);
+        if (dto == null || dto.getQuestionNo() == null || dto.getQuestionNo() < 1) {
+            throw new ServiceException("题目序号必须为正整数");
+        }
+        checkQuestionNoUnique(versionId, dto.getQuestionNo(), null);
+        checkQuestionCodeUnique(versionId, dto.getQuestionCode(), null);
+
+        Question question;
+        if (dto.getQuestionId() != null) {
+            question = questionMapper.selectById(dto.getQuestionId());
+            if (question == null || !QuestionEnableEnum.ENABLED.getCode().equals(question.getEnable())) {
+                throw new ServiceException("题目不存在或已停用");
+            }
+            cowSupport.checkVisible(question);
+        } else {
+            QuestionDefinitionValidator.validateAndNormalize(dto);
+            validateRelatedDept(dto.getRelatedDeptId());
+            question = buildQuestion(dto);
+            question.setEnable(QuestionEnableEnum.ENABLED.getCode());
+            SurveyAuditHelper.fillCreate(question);
+            questionMapper.insert(question);
+        }
+
+        Map<Integer, Integer> typeByNo = loadQuestionNoTypeMap(versionId, null);
+        QuestionRuleJsonValidator.validate(dto.getRuleJson(), dto.getQuestionNo(), typeByNo);
+
+        SurveyTemplateVersionQuestion relation = buildRelation(version, dto, question.getId(), dto.getQuestionNo());
+        SurveyAuditHelper.fillCreate(relation);
+        templateQuestionMapper.insert(relation);
+        syncTemplateQuestionCount(version.getTemplateId(), versionId);
+        return buildResult(relation.getId(), question.getId(), relation.getQuestionNo());
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public QuestionSaveResultDto update(Long versionId, QuestionSaveDto dto) {
+        SurveyTemplateVersion version = requireEditableVersion(versionId);
+        if (dto == null || dto.getId() == null) {
+            throw new ServiceException("模板题目ID不能为空");
+        }
+        SurveyTemplateVersionQuestion relation = templateQuestionMapper.selectById(dto.getId());
+        if (relation == null || !versionId.equals(relation.getVersionId())
+            || QuestionEnableEnum.DELETED.getCode().equals(relation.getEnable())) {
+            throw new ServiceException("模板题目不存在");
+        }
+        Question existingQuestion = questionMapper.selectById(relation.getQuestionId());
+        if (existingQuestion == null) {
+            throw new ServiceException("题目内容不存在");
+        }
+
+        Integer rawQuestionNo = dto.getQuestionNo() != null ? dto.getQuestionNo() : relation.getQuestionNo();
+        if (rawQuestionNo == null || rawQuestionNo < 1) {
+            throw new ServiceException("题目序号必须为正整数");
+        }
+        int finalQuestionNo = rawQuestionNo;
+        checkQuestionNoUnique(versionId, finalQuestionNo, relation.getId());
+        String finalQuestionCode = dto.getQuestionCode() != null
+            ? QuestionSaveSupport.trimToNull(dto.getQuestionCode()) : relation.getQuestionCode();
+        checkQuestionCodeUnique(versionId, finalQuestionCode, relation.getId());
+
+        Map<Integer, Integer> typeByNo = loadQuestionNoTypeMap(versionId, relation.getId());
+        var effectiveRuleJson = dto.getRuleJson() != null ? dto.getRuleJson() : JsonSupport.parse(relation.getRuleJson());
+        QuestionRuleJsonValidator.validate(effectiveRuleJson, finalQuestionNo, typeByNo);
+
+        // ---------- 题目库内容：按需更新 / 写时复制 ----------
+        Long finalQuestionId = existingQuestion.getId();
+        if (QuestionSaveSupport.hasContentField(dto)) {
+            QuestionSaveDto candidate = QuestionSaveSupport.buildCandidate(existingQuestion, dto);
+            QuestionDefinitionValidator.validateAndNormalize(candidate);
+            validateRelatedDept(candidate.getRelatedDeptId());
+            if (QuestionSaveSupport.isContentChanged(existingQuestion, candidate)) {
+                long refCount = cowSupport.countReferences(existingQuestion.getId());
+                if (refCount <= 1) {
+                    QuestionSaveSupport.applyContent(existingQuestion, candidate);
+                    SurveyAuditHelper.fillUpdate(existingQuestion);
+                    questionMapper.updateById(existingQuestion);
+                } else {
+                    // 写时复制：新建题目行（内容/归属/启停/译文整行复制），仅重绑当前模板关系行
+                    Long copiedId = cowSupport.forkQuestion(existingQuestion.getId(),
+                        q -> QuestionSaveSupport.applyContent(q, candidate));
+                    relation.setQuestionId(copiedId);
+                    finalQuestionId = copiedId;
+                }
+            }
+        }
+
+        // ---------- 卷内关系配置 ----------
+        relation.setQuestionNo(finalQuestionNo);
+        relation.setQuestionCode(finalQuestionCode);
+        if (dto.getRequired() != null) {
+            QuestionSaveSupport.validateBinaryFlag(dto.getRequired(), "必答设置非法");
+            relation.setRequired(dto.getRequired());
+        }
+        if (dto.getRuleJson() != null) {
+            relation.setRuleJson(JsonSupport.toJson(dto.getRuleJson()));
+        }
+        if (dto.getReminderText() != null) {
+            if (dto.getReminderText().length() > 500) {
+                throw new ServiceException("温馨提醒文案长度不能超过500个字符");
+            }
+            relation.setReminderText(dto.getReminderText());
+        }
+        if (dto.getRelatedDepts() != null) {
+            relation.setRelatedDepts(JsonSupport.toJson(dto.getRelatedDepts()));
+        }
+        if (dto.getRelationDeptId() != null) {
+            relation.setDeptId(dto.getRelationDeptId());
+        }
+        if (dto.getRelationDeptName() != null) {
+            relation.setDeptName(dto.getRelationDeptName());
+        }
+        if (dto.getSortOrder() != null) {
+            relation.setSortOrder(dto.getSortOrder());
+        }
+        if (dto.getEnable() != null) {
+            if (dto.getEnable() != QuestionEnableEnum.ENABLED.getCode()
+                && dto.getEnable() != QuestionEnableEnum.DISABLED.getCode()) {
+                throw new ServiceException("题目启用状态非法");
+            }
+            relation.setEnable(dto.getEnable());
+        }
+        relation.setQuestionId(finalQuestionId);
+        SurveyAuditHelper.fillUpdate(relation);
+        templateQuestionMapper.updateById(relation);
+        syncTemplateQuestionCount(version.getTemplateId(), versionId);
+        return buildResult(relation.getId(), finalQuestionId, finalQuestionNo);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void delete(Long versionId, List<Long> ids) {
+        SurveyTemplateVersion version = requireEditableVersion(versionId);
+        if (ids == null || ids.isEmpty()) {
+            throw new ServiceException("题目ID不能为空");
+        }
+        List<SurveyTemplateVersionQuestion> relations = templateQuestionMapper.selectList(
+            Wrappers.<SurveyTemplateVersionQuestion>lambdaQuery()
+                .eq(SurveyTemplateVersionQuestion::getVersionId, versionId)
+                .in(SurveyTemplateVersionQuestion::getId, ids)
+                .ne(SurveyTemplateVersionQuestion::getEnable, QuestionEnableEnum.DELETED.getCode()));
+        for (SurveyTemplateVersionQuestion relation : relations) {
+            relation.setEnable(QuestionEnableEnum.DELETED.getCode());
+            SurveyAuditHelper.fillUpdate(relation);
+            templateQuestionMapper.updateById(relation);
+        }
+        syncTemplateQuestionCount(version.getTemplateId(), versionId);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void updateVersionSettings(Long versionId, SurveyTemplateVersionDto dto) {
+        SurveyTemplateVersion version = requireEditableVersion(versionId);
+        if (dto == null) {
+            throw new ServiceException("版本设置不能为空");
+        }
+        if (dto.getAnonymous() != null) {
+            QuestionSaveSupport.validateBinaryFlag(dto.getAnonymous(), "默认匿名设置非法");
+            version.setAnonymous(dto.getAnonymous());
+        }
+        if (dto.getOneResponse() != null) {
+            QuestionSaveSupport.validateBinaryFlag(dto.getOneResponse(), "一人一次设置非法");
+            version.setOneResponse(dto.getOneResponse());
+        }
+        if (dto.getLimitScope() != null) {
+            if (dto.getLimitScope() < 1 || dto.getLimitScope() > 4) {
+                throw new ServiceException("限制范围非法");
+            }
+            version.setLimitScope(dto.getLimitScope());
+        }
+        if (dto.getAnswerMode() != null) {
+            if (dto.getAnswerMode() != 1 && dto.getAnswerMode() != 2) {
+                throw new ServiceException("作答模式非法");
+            }
+            version.setAnswerMode(dto.getAnswerMode());
+        }
+        if (dto.getBizKeyType() != null) {
+            if (dto.getBizKeyType() < 0 || dto.getBizKeyType() > 4) {
+                throw new ServiceException("业务标识类型非法");
+            }
+            version.setBizKeyType(dto.getBizKeyType());
+        }
+        // §5.2 版本设置校验：按就诊批次限制（limit_scope=3）必须有业务标识类型
+        if (Integer.valueOf(3).equals(version.getLimitScope())
+            && (version.getBizKeyType() == null || version.getBizKeyType() == 0)) {
+            throw new ServiceException("按就诊批次限制时必须配置业务标识类型");
+        }
+        if (dto.getLayoutJson() != null) {
+            version.setLayoutJson(dto.getLayoutJson());
+        }
+        if (dto.getTitle() != null) {
+            version.setTitle(dto.getTitle());
+        }
+        if (dto.getVersionName() != null) {
+            version.setVersionName(dto.getVersionName());
+        }
+        SurveyAuditHelper.fillUpdate(version);
+        templateVersionMapper.updateById(version);
+    }
+
+    private SurveyTemplateVersion requireEditableVersion(Long versionId) {
+        if (versionId == null) {
+            throw new ServiceException("模板版本ID不能为空");
+        }
+        SurveyTemplateVersion version = templateVersionMapper.selectById(versionId);
+        if (version == null || Integer.valueOf(9).equals(version.getStatus())) {
+            throw new ServiceException("模板版本不存在");
+        }
+        if (!Integer.valueOf(0).equals(version.getStatus())) {
+            throw new ServiceException("仅草稿模板版本可编辑，请先另存为新版本");
+        }
+        return version;
+    }
+
+    private Question buildQuestion(QuestionSaveDto dto) {
+        Question q = new Question();
+        QuestionSaveSupport.applyContent(q, dto);
+        return q;
+    }
+
+    /**
+     * 题目库级关联科室校验：非空时须在机构服务中存在（§5.1.4 A #8）
+     */
+    private void validateRelatedDept(Long relatedDeptId) {
+        if (relatedDeptId != null && deptService.selectDeptById(relatedDeptId) == null) {
+            throw new ServiceException("关联科室不存在");
+        }
+    }
+
+    private SurveyTemplateVersionQuestion buildRelation(SurveyTemplateVersion version, QuestionSaveDto dto,
+                                                        Long questionId, Integer questionNo) {
+        SurveyTemplateVersionQuestion relation = new SurveyTemplateVersionQuestion();
+        relation.setTemplateId(version.getTemplateId());
+        relation.setVersionId(version.getId());
+        relation.setVersionNo(version.getVersionNo());
+        relation.setQuestionId(questionId);
+        relation.setQuestionNo(questionNo);
+        relation.setQuestionCode(QuestionSaveSupport.trimToNull(dto.getQuestionCode()));
+        int required = dto.getRequired() == null ? 1 : dto.getRequired();
+        QuestionSaveSupport.validateBinaryFlag(required, "必答设置非法");
+        relation.setRequired(required);
+        relation.setRuleJson(JsonSupport.toJson(dto.getRuleJson()));
+        relation.setLogicFlag(0);
+        if (dto.getReminderText() != null && dto.getReminderText().length() > 500) {
+            throw new ServiceException("温馨提醒文案长度不能超过500个字符");
+        }
+        relation.setReminderText(dto.getReminderText());
+        relation.setRelatedDepts(JsonSupport.toJson(dto.getRelatedDepts()));
+        relation.setDeptId(dto.getRelationDeptId());
+        relation.setDeptName(dto.getRelationDeptName());
+        relation.setSortOrder(dto.getSortOrder() == null ? questionNo : dto.getSortOrder());
+        int enable = dto.getEnable() == null ? QuestionEnableEnum.ENABLED.getCode() : dto.getEnable();
+        if (enable != QuestionEnableEnum.ENABLED.getCode() && enable != QuestionEnableEnum.DISABLED.getCode()) {
+            throw new ServiceException("题目启用状态非法");
+        }
+        relation.setEnable(enable);
+        return relation;
+    }
+
+    private void checkQuestionNoUnique(Long versionId, Integer questionNo, Long excludeId) {
+        long count = templateQuestionMapper.selectCount(Wrappers.<SurveyTemplateVersionQuestion>lambdaQuery()
+            .eq(SurveyTemplateVersionQuestion::getVersionId, versionId)
+            .eq(SurveyTemplateVersionQuestion::getQuestionNo, questionNo)
+            .ne(SurveyTemplateVersionQuestion::getEnable, QuestionEnableEnum.DELETED.getCode())
+            .ne(excludeId != null, SurveyTemplateVersionQuestion::getId, excludeId));
+        if (count > 0) {
+            throw new ServiceException("题目序号在模板版本内重复: " + questionNo);
+        }
+    }
+
+    private void checkQuestionCodeUnique(Long versionId, String questionCode, Long excludeId) {
+        if (StringUtils.isBlank(questionCode)) {
+            return;
+        }
+        if (questionCode.length() > 32) {
+            throw new ServiceException("题目码号长度不能超过32个字符");
+        }
+        long count = templateQuestionMapper.selectCount(Wrappers.<SurveyTemplateVersionQuestion>lambdaQuery()
+            .eq(SurveyTemplateVersionQuestion::getVersionId, versionId)
+            .eq(SurveyTemplateVersionQuestion::getQuestionCode, questionCode)
+            .ne(SurveyTemplateVersionQuestion::getEnable, QuestionEnableEnum.DELETED.getCode())
+            .ne(excludeId != null, SurveyTemplateVersionQuestion::getId, excludeId));
+        if (count > 0) {
+            throw new ServiceException("题目码号在模板版本内重复: " + questionCode);
+        }
+    }
+
+    /**
+     * 加载模板版本内 questionNo → 题型 映射（用于 rule_json 校验）
+     */
+    private Map<Integer, Integer> loadQuestionNoTypeMap(Long versionId, Long excludeRelationId) {
+        List<SurveyTemplateVersionQuestion> relations = templateQuestionMapper.selectList(
+            Wrappers.<SurveyTemplateVersionQuestion>lambdaQuery()
+                .eq(SurveyTemplateVersionQuestion::getVersionId, versionId)
+                .ne(SurveyTemplateVersionQuestion::getEnable, QuestionEnableEnum.DELETED.getCode())
+                .ne(excludeRelationId != null, SurveyTemplateVersionQuestion::getId, excludeRelationId));
+        Map<Integer, Integer> typeByNo = new HashMap<>();
+        if (relations.isEmpty()) {
+            return typeByNo;
+        }
+        Set<Long> qids = new HashSet<>();
+        relations.forEach(r -> qids.add(r.getQuestionId()));
+        Map<Long, Integer> typeById = new HashMap<>();
+        questionMapper.selectBatchIds(qids).forEach(q -> typeById.put(q.getId(), q.getQuestionType()));
+        for (SurveyTemplateVersionQuestion rel : relations) {
+            Integer type = typeById.get(rel.getQuestionId());
+            if (type != null) {
+                typeByNo.put(rel.getQuestionNo(), type);
+            }
+        }
+        return typeByNo;
+    }
+
+    private void syncTemplateQuestionCount(Long templateId, Long versionId) {
+        SurveyTemplate template = templateMapper.selectById(templateId);
+        if (template == null) {
+            return;
+        }
+        Long targetVersionId = template.getActiveVersionId() != null ? template.getActiveVersionId() : versionId;
+        long count = templateQuestionMapper.selectCount(Wrappers.<SurveyTemplateVersionQuestion>lambdaQuery()
+            .eq(SurveyTemplateVersionQuestion::getVersionId, targetVersionId)
+            .eq(SurveyTemplateVersionQuestion::getEnable, QuestionEnableEnum.ENABLED.getCode()));
+        if (!Objects.equals(template.getQuestionCount(), (int) count)) {
+            SurveyTemplate update = new SurveyTemplate();
+            update.setId(template.getId());
+            update.setQuestionCount((int) count);
+            SurveyAuditHelper.fillUpdate(update);
+            templateMapper.updateById(update);
+        }
+    }
+
+    private QuestionSaveResultDto buildResult(Long relationId, Long questionId, Integer questionNo) {
+        QuestionSaveResultDto result = new QuestionSaveResultDto();
+        result.setRelationId(relationId);
+        result.setQuestionId(questionId);
+        result.setQuestionNo(questionNo);
+        return result;
+    }
+}

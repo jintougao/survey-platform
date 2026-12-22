@@ -1,0 +1,499 @@
+package org.dromara.survey.operation.service.impl;
+
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import lombok.RequiredArgsConstructor;
+import org.dromara.common.core.exception.ServiceException;
+import org.dromara.common.core.utils.MapstructUtils;
+import org.dromara.common.core.utils.StringUtils;
+import org.dromara.common.mybatis.core.page.PageQuery;
+import org.dromara.common.satoken.utils.LoginHelper;
+import org.dromara.survey.collect.domain.SurveyAnswer;
+import org.dromara.survey.collect.mapper.SurveyAnswerMapper;
+import org.dromara.survey.collect.service.ISurveyDeliveryService;
+import org.dromara.survey.integration.domain.SurveyEventOutbox;
+import org.dromara.survey.integration.mapper.SurveyEventOutboxMapper;
+import org.dromara.survey.operation.domain.SurveyTicket;
+import org.dromara.survey.operation.domain.SurveyTicketFlow;
+import org.dromara.survey.operation.domain.SurveyTicketSource;
+import org.dromara.survey.operation.mapper.SurveyTicketFlowMapper;
+import org.dromara.survey.operation.mapper.SurveyTicketMapper;
+import org.dromara.survey.operation.mapper.SurveyTicketSourceMapper;
+import org.dromara.survey.operation.service.ISurveyTicketService;
+import org.dromara.survey.operation.service.dto.SurveyTicketDto;
+import org.dromara.survey.operation.service.dto.SurveyTicketFlowDto;
+import org.dromara.survey.operation.service.dto.SurveyTicketSourceDto;
+import org.dromara.survey.operation.service.dto.TicketActionDto;
+import org.dromara.survey.operation.service.dto.TicketCandidateDto;
+import org.dromara.survey.operation.service.dto.TicketCreateDto;
+import org.dromara.survey.operation.service.dto.TicketCreateResultDto;
+import org.dromara.survey.operation.service.dto.TicketDetailDto;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+
+/**
+ * 工单服务实现
+ * <p>状态：0 初始 1 整改中 2 闭环审批中 3 退回 4 已闭环 9 作废</p>
+ */
+@Service
+@RequiredArgsConstructor
+public class SurveyTicketServiceImpl implements ISurveyTicketService {
+
+    private final SurveyTicketMapper ticketMapper;
+    private final SurveyTicketFlowMapper flowMapper;
+    private final SurveyTicketSourceMapper sourceMapper;
+    private final SurveyAnswerMapper answerMapper;
+    private final ISurveyDeliveryService deliveryService;
+    private final SurveyEventOutboxMapper outboxMapper;
+
+    @Override
+    public Page<SurveyTicketDto> page(SurveyTicketDto query, PageQuery pageQuery) {
+        QueryWrapper<SurveyTicket> wrapper = new QueryWrapper<>();
+        if (query != null) {
+            wrapper.eq(query.getTicketType() != null, "ticket_type", query.getTicketType());
+            wrapper.eq(query.getStatus() != null, "status", query.getStatus());
+            wrapper.eq(query.getRespDeptId() != null, "resp_dept_id", query.getRespDeptId());
+            wrapper.eq(query.getPriority() != null, "priority", query.getPriority());
+            wrapper.eq(query.getSourceType() != null, "source_type", query.getSourceType());
+            wrapper.eq(query.getOverdueFlag() != null, "overdue_flag", query.getOverdueFlag());
+            wrapper.like(StringUtils.isNotBlank(query.getTitle()), "title", query.getTitle());
+            wrapper.like(StringUtils.isNotBlank(query.getTicketNo()), "ticket_no", query.getTicketNo());
+        }
+        wrapper.ne("status", 9);
+        wrapper.orderByDesc("id");
+        Page<SurveyTicket> page = ticketMapper.selectPage(pageQuery.build(), wrapper);
+        Page<SurveyTicketDto> result = new Page<>(page.getCurrent(), page.getSize(), page.getTotal());
+        List<SurveyTicketDto> records = new ArrayList<>();
+        for (SurveyTicket entity : page.getRecords()) {
+            records.add(toDto(entity));
+        }
+        result.setRecords(records);
+        return result;
+    }
+
+    @Override
+    public TicketDetailDto detail(Long id) {
+        SurveyTicket ticket = requireTicket(id);
+        TicketDetailDto dto = new TicketDetailDto();
+        dto.setTicket(toDto(ticket));
+        List<SurveyTicketFlowDto> flows = new ArrayList<>();
+        for (SurveyTicketFlow flow : flowMapper.selectList(Wrappers.<SurveyTicketFlow>lambdaQuery()
+            .eq(SurveyTicketFlow::getTicketId, id).orderByAsc(SurveyTicketFlow::getId))) {
+            flows.add(MapstructUtils.convert(flow, SurveyTicketFlowDto.class));
+        }
+        dto.setFlows(flows);
+        List<SurveyTicketSourceDto> sources = new ArrayList<>();
+        for (SurveyTicketSource source : sourceMapper.selectList(Wrappers.<SurveyTicketSource>lambdaQuery()
+            .eq(SurveyTicketSource::getTicketId, id).orderByAsc(SurveyTicketSource::getId))) {
+            sources.add(MapstructUtils.convert(source, SurveyTicketSourceDto.class));
+        }
+        dto.setSources(sources);
+        return dto;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public TicketCreateResultDto create(TicketCreateDto dto) {
+        if (dto == null || StringUtils.isBlank(dto.getTitle())) {
+            throw new ServiceException("工单标题不能为空");
+        }
+        // [主流程闭环] 差评答卷来源仅允许有效答卷（valid_flag=1 ∧ status=1 ∧ enable=0）建单
+        if (Integer.valueOf(4).equals(dto.getSourceType()) && dto.getSourceRefId() != null) {
+            SurveyAnswer answer = answerMapper.selectById(dto.getSourceRefId());
+            if (answer == null || !Integer.valueOf(0).equals(answer.getEnable())
+                || !Integer.valueOf(1).equals(answer.getStatus())
+                || !Integer.valueOf(1).equals(answer.getValidFlag())) {
+                throw new ServiceException("无效答卷不得用于建单");
+            }
+        }
+        String dedupKey = null;
+        if (StringUtils.isNotBlank(dto.getRuleCode()) && dto.getSourceType() != null && dto.getSourceRefId() != null) {
+            dedupKey = dto.getRuleCode() + ":" + dto.getSourceType() + ":" + dto.getSourceRefId();
+        } else if (StringUtils.isNotBlank(dto.getIdempotencyKey())) {
+            // 手工建单幂等键 MANUAL:{requestKey}（§3.0.4 A 表 R05）
+            dedupKey = "MANUAL:" + dto.getIdempotencyKey().trim();
+        }
+        if (dedupKey != null) {
+            TicketCreateResultDto hit = findExistingByDedupKey(dedupKey);
+            if (hit != null) {
+                return hit;
+            }
+        }
+        Date now = new Date();
+        Long userId = LoginHelper.getUserId();
+        SurveyTicket ticket = new SurveyTicket();
+        ticket.setTicketNo(generateTicketNo());
+        ticket.setTicketType(dto.getTicketType() == null ? 1 : dto.getTicketType());
+        ticket.setTitle(dto.getTitle());
+        ticket.setRespDeptId(dto.getRespDeptId());
+        ticket.setRespDeptName(dto.getRespDeptName());
+        ticket.setDueDate(dto.getDueDate() != null ? dto.getDueDate()
+            : new Date(now.getTime() + 7L * 86_400_000L));
+        ticket.setPriority(dto.getPriority() == null ? 1 : dto.getPriority());
+        ticket.setSourceType(dto.getSourceType() == null ? 1 : dto.getSourceType());
+        ticket.setSourceRefId(dto.getSourceRefId());
+        ticket.setSourceDesc(dto.getSourceDesc());
+        ticket.setRequirement(dto.getRequirement());
+        ticket.setProcessorId(dto.getProcessorId());
+        ticket.setProcessorName(dto.getProcessorName());
+        ticket.setSubmitterId(userId);
+        ticket.setSubmitterName(LoginHelper.getUsername() == null ? "SYSTEM" : LoginHelper.getUsername());
+        ticket.setIssueTag(dto.getIssueTag());
+        ticket.setSourceCount(1);
+        ticket.setStatus(0);
+        ticket.setOverdueFlag(0);
+        ticket.setEscalatedFlag(0);
+        ticket.setRecheckFlag(dto.getRecheckFlag() == null ? 0 : dto.getRecheckFlag());
+        ticket.setRecheckStatus(0);
+        ticket.setCreator(userId);
+        ticket.setUpdater(userId);
+        ticket.setCreateTime(now);
+        ticket.setUpdateTime(now);
+        ticketMapper.insert(ticket);
+
+        SurveyTicketSource source = new SurveyTicketSource();
+        source.setTicketId(ticket.getId());
+        source.setSourceType(ticket.getSourceType());
+        source.setSourceRefId(ticket.getSourceRefId());
+        source.setSourceDesc(ticket.getSourceDesc());
+        source.setTriggerRuleCode(dto.getRuleCode());
+        source.setDedupKey(dedupKey);
+        source.setMerged(0);
+        source.setCreateTime(now);
+        try {
+            sourceMapper.insert(source);
+        } catch (DuplicateKeyException e) {
+            // 并发建单唯一索引冲突：撤销本次新建工单，按 dedup_key 重查返回已有工单（不抛 500，§3.0.4 C.3）
+            ticketMapper.deleteById(ticket.getId());
+            TicketCreateResultDto hit = dedupKey == null ? null : findExistingByDedupKey(dedupKey);
+            if (hit != null) {
+                return hit;
+            }
+            throw e;
+        }
+
+        recordFlow(ticket.getId(), "CREATE", null, dto.getRequirement(), null);
+        return buildCreateResult(ticket.getId(), false, false);
+    }
+
+    private TicketCreateResultDto findExistingByDedupKey(String dedupKey) {
+        SurveyTicketSource existSource = sourceMapper.selectOne(Wrappers.<SurveyTicketSource>lambdaQuery()
+            .eq(SurveyTicketSource::getDedupKey, dedupKey).last("limit 1"));
+        if (existSource == null || existSource.getTicketId() == null) {
+            return null;
+        }
+        SurveyTicket existTicket = ticketMapper.selectById(existSource.getTicketId());
+        boolean closed = existTicket != null && Integer.valueOf(4).equals(existTicket.getStatus());
+        return buildCreateResult(existSource.getTicketId(), true, closed);
+    }
+
+    private TicketCreateResultDto buildCreateResult(Long ticketId, boolean existing, boolean closed) {
+        TicketCreateResultDto result = new TicketCreateResultDto();
+        result.setTicketId(ticketId);
+        result.setExisting(existing);
+        result.setClosed(closed);
+        return result;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void update(SurveyTicketDto dto, TicketActionDto action) {
+        SurveyTicket exist = requireTicket(dto.getId());
+        SurveyTicket update = MapstructUtils.convert(dto, SurveyTicket.class);
+        update.setStatus(exist.getStatus());
+        update.setTicketNo(exist.getTicketNo());
+        update.setUpdater(LoginHelper.getUserId());
+        update.setUpdateTime(new Date());
+        ticketMapper.updateById(update);
+        if (!Objects.equals(exist.getDueDate(), update.getDueDate())) {
+            recordFlow(exist.getId(), "DUE_DATE_CHANGE", null,
+                "期限调整为:" + (update.getDueDate() == null ? "无" :
+                    new SimpleDateFormat("yyyy-MM-dd").format(update.getDueDate())), null);
+        }
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void start(Long id, TicketActionDto action) {
+        SurveyTicket ticket = requireTicket(id);
+        if (!Integer.valueOf(0).equals(ticket.getStatus()) && !Integer.valueOf(3).equals(ticket.getStatus())) {
+            throw new ServiceException("当前状态不可开始整改");
+        }
+        ticket.setStatus(1);
+        refreshOverdue(ticket);
+        ticket.setUpdater(LoginHelper.getUserId());
+        ticket.setUpdateTime(new Date());
+        ticketMapper.updateById(ticket);
+        recordFlow(id, "START_RECTIFY", action == null ? null : action.getOpinion(), null, null);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void submit(Long id, TicketActionDto action) {
+        SurveyTicket ticket = requireTicket(id);
+        if (!Integer.valueOf(1).equals(ticket.getStatus()) && !Integer.valueOf(3).equals(ticket.getStatus())) {
+            throw new ServiceException("当前状态不可提交整改反馈");
+        }
+        ticket.setStatus(2);
+        ticket.setUpdater(LoginHelper.getUserId());
+        ticket.setUpdateTime(new Date());
+        ticketMapper.updateById(ticket);
+        recordFlow(id, "SUBMIT_RECTIFY", action == null ? null : action.getOpinion(), null,
+            action == null ? null : action.getAttachments());
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void approve(Long id, TicketActionDto action) {
+        SurveyTicket ticket = requireTicket(id);
+        if (!Integer.valueOf(2).equals(ticket.getStatus())) {
+            throw new ServiceException("当前状态不可审批通过");
+        }
+        ticket.setStatus(4);
+        ticket.setClosedTime(new Date());
+        if (Integer.valueOf(1).equals(ticket.getRecheckFlag())) {
+            ticket.setRecheckStatus(1);
+        }
+        ticket.setUpdater(LoginHelper.getUserId());
+        ticket.setUpdateTime(new Date());
+        ticketMapper.updateById(ticket);
+        recordFlow(id, "APPROVE", action == null ? null : action.getOpinion(), null, null);
+        publishClosedEvent(ticket);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void reject(Long id, TicketActionDto action) {
+        SurveyTicket ticket = requireTicket(id);
+        if (!Integer.valueOf(2).equals(ticket.getStatus())) {
+            throw new ServiceException("当前状态不可驳回");
+        }
+        if (action == null || StringUtils.isBlank(action.getOpinion())) {
+            throw new ServiceException("驳回意见必填");
+        }
+        ticket.setStatus(3);
+        ticket.setUpdater(LoginHelper.getUserId());
+        ticket.setUpdateTime(new Date());
+        ticketMapper.updateById(ticket);
+        recordFlow(id, "REJECT", action.getOpinion(), null, null);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void read(Long id) {
+        SurveyTicket ticket = requireTicket(id);
+        if (Integer.valueOf(2).equals(ticket.getTicketType())) {
+            ticket.setStatus(4);
+            ticket.setClosedTime(new Date());
+            ticket.setUpdater(LoginHelper.getUserId());
+            ticket.setUpdateTime(new Date());
+            ticketMapper.updateById(ticket);
+            // 通知工单已阅即闭环，同步写 ticket.closed Outbox（§3.11.6）
+            publishClosedEvent(ticket);
+        }
+        recordFlow(id, "READ", null, null, null);
+    }
+
+    @Override
+    public List<SurveyTicketDto> flow(Long id) {
+        requireTicket(id);
+        List<SurveyTicketDto> result = new ArrayList<>();
+        result.add(toDto(requireTicket(id)));
+        return result;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void merge(Long id, Long sourceTicketId) {
+        SurveyTicket target = requireTicket(id);
+        SurveyTicket source = requireTicket(sourceTicketId);
+        if (Integer.valueOf(4).equals(target.getStatus())) {
+            throw new ServiceException("已闭环工单不可合并");
+        }
+        if (id.equals(sourceTicketId)) {
+            throw new ServiceException("不能合并自身");
+        }
+        Date now = new Date();
+        SurveyTicketSource merged = new SurveyTicketSource();
+        merged.setTicketId(id);
+        merged.setSourceType(source.getSourceType());
+        merged.setSourceRefId(source.getSourceRefId());
+        merged.setSourceDesc(source.getSourceDesc());
+        merged.setDedupKey("MERGE:" + id + ":" + sourceTicketId + ":" + System.nanoTime());
+        merged.setMerged(1);
+        merged.setCreateTime(now);
+        sourceMapper.insert(merged);
+        target.setSourceCount((target.getSourceCount() == null ? 1 : target.getSourceCount()) + 1);
+        target.setIssueTag(StringUtils.isNotBlank(target.getIssueTag()) ? target.getIssueTag() : source.getIssueTag());
+        target.setUpdater(LoginHelper.getUserId());
+        target.setUpdateTime(now);
+        ticketMapper.updateById(target);
+        source.setStatus(9);
+        source.setUpdater(LoginHelper.getUserId());
+        source.setUpdateTime(now);
+        ticketMapper.updateById(source);
+        recordFlow(id, "MERGE", null, "合并来源工单:" + source.getTicketNo(), null);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Long recheck(Long id, Long surveyId, Long versionId, String taskName) {
+        SurveyTicket ticket = requireTicket(id);
+        if (Integer.valueOf(4).equals(ticket.getStatus())) {
+            throw new ServiceException("已闭环工单无需复测");
+        }
+        Long deliveryId = deliveryService.createRecheck(id, surveyId, versionId, taskName);
+        ticket.setRecheckFlag(1);
+        ticket.setRecheckStatus(1);
+        ticket.setRecheckDeliveryId(deliveryId);
+        ticket.setUpdater(LoginHelper.getUserId());
+        ticket.setUpdateTime(new Date());
+        ticketMapper.updateById(ticket);
+        recordFlow(id, "RECHECK", null, "发起复测投放:" + deliveryId, null);
+        return deliveryId;
+    }
+
+    @Override
+    public Map<String, Object> recheckProgress(Long id) {
+        SurveyTicket ticket = requireTicket(id);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("ticketId", id);
+        result.put("recheckFlag", ticket.getRecheckFlag());
+        result.put("recheckStatus", ticket.getRecheckStatus());
+        result.put("recheckDeliveryId", ticket.getRecheckDeliveryId());
+        result.put("recheckResult", ticket.getRecheckResult());
+        result.put("recheckMetricJson", ticket.getRecheckMetricJson());
+        result.put("recheckTime", ticket.getRecheckTime());
+        return result;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void resendWebhook(Long id) {
+        SurveyTicket ticket = requireTicket(id);
+        // 人工补推仅针对已闭环工单的 ticket.closed 事件（§3.11.6）
+        if (!Integer.valueOf(4).equals(ticket.getStatus())) {
+            throw new ServiceException("工单未闭环，不能补推闭环事件");
+        }
+        publishClosedEvent(ticket);
+    }
+
+    @Override
+    public List<TicketCandidateDto> candidates() {
+        // 仅有效答卷（§3.7.5）：valid_flag=1 ∧ status=1 ∧ enable=0；无效/作废/软删永不进入待建单候选
+        List<SurveyAnswer> lowAnswers = answerMapper.selectList(Wrappers.<SurveyAnswer>lambdaQuery()
+            .eq(SurveyAnswer::getEnable, 0)
+            .eq(SurveyAnswer::getStatus, 1)
+            .eq(SurveyAnswer::getValidFlag, 1)
+            .le(SurveyAnswer::getSatisfactionScore, new BigDecimal("60"))
+            .orderByDesc(SurveyAnswer::getSubmitTime)
+            .last("limit 50"));
+        if (lowAnswers.isEmpty()) {
+            return List.of();
+        }
+        Set<Long> existing = new HashSet<>();
+        for (SurveyTicketSource source : sourceMapper.selectList(Wrappers.<SurveyTicketSource>lambdaQuery()
+            .eq(SurveyTicketSource::getSourceType, 4))) {
+            if (source.getSourceRefId() != null) {
+                existing.add(source.getSourceRefId());
+            }
+        }
+        List<TicketCandidateDto> result = new ArrayList<>();
+        for (SurveyAnswer answer : lowAnswers) {
+            if (existing.contains(answer.getId())) {
+                continue;
+            }
+            TicketCandidateDto dto = new TicketCandidateDto();
+            dto.setSourceType(4);
+            dto.setSourceRefId(answer.getId());
+            dto.setRuleCode("R01");
+            dto.setReasonLabel("差评答卷（满意度 " + answer.getSatisfactionScore() + "）");
+            dto.setSourceDesc("答卷#" + answer.getId() + " 满意度 " + answer.getSatisfactionScore());
+            dto.setSurveyId(answer.getSurveyId());
+            dto.setDeptId(answer.getVisitDeptId() != null ? answer.getVisitDeptId() : answer.getDeptId());
+            dto.setDeptName(answer.getVisitDeptName() != null ? answer.getVisitDeptName() : answer.getDeptName());
+            result.add(dto);
+        }
+        return result;
+    }
+
+    /**
+     * 写入 ticket.closed Outbox（与工单流转同事务，事务提交后由定时任务投递 Webhook，§3.11.6）
+     */
+    private void publishClosedEvent(SurveyTicket ticket) {
+        SurveyEventOutbox outbox = new SurveyEventOutbox();
+        outbox.setEventType("ticket.closed");
+        outbox.setAggregateId(String.valueOf(ticket.getId()));
+        outbox.setPayload("{\"ticketId\":" + ticket.getId()
+            + ",\"ticketNo\":\"" + ticket.getTicketNo() + "\""
+            + ",\"closedTime\":" + (ticket.getClosedTime() == null ? "null" : ticket.getClosedTime().getTime())
+            + ",\"respDeptId\":" + (ticket.getRespDeptId() == null ? "null" : ticket.getRespDeptId())
+            + "}");
+        outbox.setStatus(0);
+        outbox.setRetryCount(0);
+        outbox.setNextRetryTime(new Date());
+        outbox.setCreateTime(new Date());
+        outboxMapper.insert(outbox);
+    }
+
+    private void refreshOverdue(SurveyTicket ticket) {
+        if (ticket.getDueDate() != null && new Date().after(ticket.getDueDate())) {
+            ticket.setOverdueFlag(1);
+        }
+    }
+
+    /**
+     * 记录工单流转；非审批动作传 remark，无审批意见时写入 opinion 字段保留说明
+     */
+    private void recordFlow(Long ticketId, String action, String opinion, String remark, String attachments) {
+        SurveyTicketFlow flow = new SurveyTicketFlow();
+        flow.setTicketId(ticketId);
+        flow.setAction(action);
+        Long actorId = LoginHelper.getUserId();
+        flow.setActorId(actorId);
+        // 无登录上下文（自动建单/开放接口）时操作人记为 SYSTEM（§3.0.4 C.6）
+        flow.setActorName(LoginHelper.getUsername() == null ? "SYSTEM" : LoginHelper.getUsername());
+        flow.setOpinion(opinion != null ? opinion : remark);
+        flow.setAttachments(attachments);
+        flow.setCreateTime(new Date());
+        flowMapper.insert(flow);
+    }
+
+    private SurveyTicket requireTicket(Long id) {
+        SurveyTicket ticket = id == null ? null : ticketMapper.selectById(id);
+        if (ticket == null || Integer.valueOf(9).equals(ticket.getStatus())) {
+            throw new ServiceException("工单不存在");
+        }
+        return ticket;
+    }
+
+    private String generateTicketNo() {
+        String date = new SimpleDateFormat("yyyyMMdd").format(new Date());
+        Long count = ticketMapper.selectCount(Wrappers.<SurveyTicket>lambdaQuery()
+            .likeRight(SurveyTicket::getTicketNo, "TK" + date));
+        long seq = (count == null ? 0 : count) + 1;
+        return "TK" + date + String.format("%04d", seq);
+    }
+
+    private SurveyTicketDto toDto(SurveyTicket entity) {
+        SurveyTicketDto dto = MapstructUtils.convert(entity, SurveyTicketDto.class);
+        if (dto != null && entity.getDueDate() != null && !Integer.valueOf(4).equals(entity.getStatus())
+            && entity.getOverdueFlag() == null) {
+            dto.setOverdueFlag(new Date().after(entity.getDueDate()) ? 1 : 0);
+        }
+        return dto;
+    }
+}

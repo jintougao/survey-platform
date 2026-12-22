@@ -11,6 +11,8 @@
 
     <modules>
         <module>system</module>
+        <module>question-engine</module>
+        <module>survey</module>
     </modules>
 
     <artifactId>modules</artifactId>

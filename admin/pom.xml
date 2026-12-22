@@ -9,7 +9,7 @@
     </parent>
     <modelVersion>4.0.0</modelVersion>
     <packaging>jar</packaging>
-    <artifactId>admin</artifactId>
+    <artifactId>server</artifactId>
 
     <description>
         web服务入口
@@ -63,6 +63,11 @@
         <dependency>
             <groupId>com.cmcc.survey</groupId>
             <artifactId>system</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>com.cmcc.survey</groupId>
+            <artifactId>survey</artifactId>
         </dependency>
 
         <dependency>

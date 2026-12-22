@@ -1,0 +1,163 @@
+package org.dromara.survey.survey.service.impl;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import lombok.RequiredArgsConstructor;
+import org.dromara.common.core.exception.ServiceException;
+import org.dromara.common.core.utils.StringUtils;
+import org.dromara.common.mybatis.core.page.PageQuery;
+import org.dromara.survey.support.utils.SurveyAuditHelper;
+import org.dromara.survey.survey.domain.SurveyApprovalFlow;
+import org.dromara.survey.survey.mapper.SurveyApprovalFlowMapper;
+import org.dromara.survey.survey.service.ISurveyApprovalFlowService;
+import org.dromara.survey.survey.service.dto.ApprovalFlowDto;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+
+/**
+ * 审批流程设置服务实现
+ */
+@Service
+@RequiredArgsConstructor
+public class SurveyApprovalFlowServiceImpl implements ISurveyApprovalFlowService {
+
+    private final SurveyApprovalFlowMapper baseMapper;
+
+    @Override
+    public Page<ApprovalFlowDto> page(ApprovalFlowDto query, PageQuery pageQuery) {
+        LambdaQueryWrapper<SurveyApprovalFlow> lqw = Wrappers.lambdaQuery();
+        lqw.ne(SurveyApprovalFlow::getStatus, 9);
+        if (query != null) {
+            lqw.like(StringUtils.isNotBlank(query.getDeptName()), SurveyApprovalFlow::getDeptName, query.getDeptName());
+            lqw.eq(query.getStatus() != null, SurveyApprovalFlow::getStatus, query.getStatus());
+            lqw.eq(query.getDeptId() != null, SurveyApprovalFlow::getDeptId, query.getDeptId());
+        }
+        lqw.orderByAsc(SurveyApprovalFlow::getDeptId);
+        Page<SurveyApprovalFlow> page = baseMapper.selectPage(pageQuery.build(), lqw);
+        Page<ApprovalFlowDto> result = new Page<>(page.getCurrent(), page.getSize(), page.getTotal());
+        result.setRecords(page.getRecords().stream().map(this::toDto).toList());
+        return result;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void create(ApprovalFlowDto dto) {
+        validate(dto);
+        checkDeptUnique(dto.getDeptId(), null);
+        SurveyApprovalFlow entity = new SurveyApprovalFlow();
+        apply(entity, dto);
+        if (entity.getStatus() == null) {
+            entity.setStatus(0);
+        }
+        if (entity.getTimeoutHours() == null) {
+            entity.setTimeoutHours(24);
+        }
+        SurveyAuditHelper.fillCreate(entity);
+        baseMapper.insert(entity);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void update(ApprovalFlowDto dto) {
+        if (dto == null || dto.getId() == null) {
+            throw new ServiceException("流程ID不能为空");
+        }
+        SurveyApprovalFlow entity = baseMapper.selectById(dto.getId());
+        if (entity == null || Integer.valueOf(9).equals(entity.getStatus())) {
+            throw new ServiceException("审批流程不存在");
+        }
+        validate(dto);
+        checkDeptUnique(dto.getDeptId(), dto.getId());
+        apply(entity, dto);
+        SurveyAuditHelper.fillUpdate(entity);
+        baseMapper.updateById(entity);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void delete(List<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return;
+        }
+        for (Long id : ids) {
+            SurveyApprovalFlow entity = baseMapper.selectById(id);
+            if (entity == null) {
+                continue;
+            }
+            entity.setStatus(9);
+            SurveyAuditHelper.fillUpdate(entity);
+            baseMapper.updateById(entity);
+        }
+    }
+
+    private void validate(ApprovalFlowDto dto) {
+        if (dto == null) {
+            throw new ServiceException("审批流程不能为空");
+        }
+        if (dto.getLevel1ApproverType() == null || dto.getLevel1ApproverType() != 1 && dto.getLevel1ApproverType() != 2) {
+            throw new ServiceException("一级审批人类型非法");
+        }
+        if (dto.getLevel2ApproverType() == null || dto.getLevel2ApproverType() != 1 && dto.getLevel2ApproverType() != 2) {
+            throw new ServiceException("二级审批人类型非法");
+        }
+        if (StringUtils.isBlank(dto.getLevel1ApproverValue())) {
+            throw new ServiceException("一级审批人不能为空");
+        }
+        if (StringUtils.isBlank(dto.getLevel2ApproverValue())) {
+            throw new ServiceException("二级审批人不能为空");
+        }
+    }
+
+    private void checkDeptUnique(Long deptId, Long excludeId) {
+        if (deptId == null) {
+            return;
+        }
+        LambdaQueryWrapper<SurveyApprovalFlow> lqw = Wrappers.<SurveyApprovalFlow>lambdaQuery()
+            .eq(SurveyApprovalFlow::getDeptId, deptId)
+            .ne(SurveyApprovalFlow::getStatus, 9);
+        if (excludeId != null) {
+            lqw.ne(SurveyApprovalFlow::getId, excludeId);
+        }
+        if (baseMapper.selectCount(lqw) > 0) {
+            throw new ServiceException("该科室已配置审批流程");
+        }
+    }
+
+    private void apply(SurveyApprovalFlow entity, ApprovalFlowDto dto) {
+        entity.setDeptId(dto.getDeptId());
+        entity.setDeptName(dto.getDeptName());
+        entity.setLevel1ApproverType(dto.getLevel1ApproverType());
+        entity.setLevel1ApproverValue(dto.getLevel1ApproverValue());
+        entity.setLevel2ApproverType(dto.getLevel2ApproverType());
+        entity.setLevel2ApproverValue(dto.getLevel2ApproverValue());
+        if (dto.getTimeoutHours() != null) {
+            entity.setTimeoutHours(dto.getTimeoutHours());
+        }
+        if (dto.getRemindFlag() != null) {
+            entity.setRemindFlag(dto.getRemindFlag());
+        }
+        if (dto.getStatus() != null) {
+            entity.setStatus(dto.getStatus());
+        }
+    }
+
+    private ApprovalFlowDto toDto(SurveyApprovalFlow entity) {
+        ApprovalFlowDto dto = new ApprovalFlowDto();
+        dto.setId(entity.getId());
+        dto.setDeptId(entity.getDeptId());
+        dto.setDeptName(entity.getDeptName());
+        dto.setLevel1ApproverType(entity.getLevel1ApproverType());
+        dto.setLevel1ApproverValue(entity.getLevel1ApproverValue());
+        dto.setLevel2ApproverType(entity.getLevel2ApproverType());
+        dto.setLevel2ApproverValue(entity.getLevel2ApproverValue());
+        dto.setTimeoutHours(entity.getTimeoutHours());
+        dto.setRemindFlag(entity.getRemindFlag());
+        dto.setStatus(entity.getStatus());
+        dto.setCreateTime(entity.getCreateTime());
+        dto.setUpdateTime(entity.getUpdateTime());
+        return dto;
+    }
+}

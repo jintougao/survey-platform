@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <parent>
+        <groupId>com.cmcc.survey</groupId>
+        <artifactId>modules</artifactId>
+        <version>${revision}</version>
+    </parent>
+    <modelVersion>4.0.0</modelVersion>
+
+    <artifactId>question-engine</artifactId>
+
+    <description>
+        题目引擎模块（无状态、可复用）：仅依赖 common-core 与 Spring/Jackson，
+        不依赖 modules/survey、modules/system、common-mybatis、common-satoken、common-web
+    </description>
+
+    <dependencies>
+        <!-- 仅基础工具（含 Spring 核心、校验、MapStruct Plus） -->
+        <dependency>
+            <groupId>com.cmcc.survey</groupId>
+            <artifactId>common-core</artifactId>
+        </dependency>
+
+        <!-- JSON 解析（版本由 spring-boot-dependencies 管理） -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+        </dependency>
+
+        <!-- 单元测试 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+</project>

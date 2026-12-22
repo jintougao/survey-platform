@@ -28,6 +28,7 @@ create table question (
   belong_scope    tinyint      default 1 not null comment '可见范围：1全院通用 2本科室私有（按归属科室可见）',
   dept_id         bigint comment '归属科室ID（belong_scope=2 时生效；空=全院）',
   dept_name       varchar(200) comment '归属科室名称（冗余快照）',
+  related_dept_id bigint comment '关联科室ID（可选，题目库级单值关联）',
   enable          tinyint      default 0 not null comment '启用状态：0启用 1停用 9删除（停用/删除后不可被新引用，不影响既有引用）',
   creator         bigint comment '创建人ID',
   create_time     datetime comment '创建时间',

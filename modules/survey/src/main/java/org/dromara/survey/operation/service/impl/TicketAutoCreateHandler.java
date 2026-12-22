@@ -1,0 +1,159 @@
+package org.dromara.survey.operation.service.impl;
+
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.fasterxml.jackson.databind.JsonNode;
+import lombok.RequiredArgsConstructor;
+import org.dromara.survey.collect.domain.SurveyAnswer;
+import org.dromara.survey.collect.event.AnswerSubmittedEvent;
+import org.dromara.survey.collect.mapper.SurveyAnswerMapper;
+import org.dromara.survey.operation.domain.SurveyTicketTriggerRule;
+import org.dromara.survey.operation.mapper.SurveyTicketTriggerRuleMapper;
+import org.dromara.survey.operation.service.ISurveyTicketService;
+import org.dromara.survey.operation.service.dto.TicketCreateDto;
+import org.dromara.survey.survey.domain.SurveyInfo;
+import org.dromara.survey.survey.mapper.SurveyInfoMapper;
+import org.dromara.survey.support.utils.JsonSupport;
+import org.dromara.system.domain.vo.SysDeptVo;
+import org.dromara.system.service.ISysDeptService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
+
+import java.math.BigDecimal;
+import java.util.Date;
+
+/**
+ * 差评答卷自动建单处理器（《满意度问卷系统设计》§3.0.4 A R01）
+ * <p>答卷提交事务提交后，仅当答卷有效且 R01 规则配置为「自动建单」（action_mode=1）时，
+ * 按规则阈值、责任科室策略、期限与优先级自动创建整改工单；action_mode=2 仅提示由候选列表承载。
+ * 建单失败只记录告警，不影响答卷提交主链路。</p>
+ */
+@Component
+@RequiredArgsConstructor
+public class TicketAutoCreateHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(TicketAutoCreateHandler.class);
+
+    /** R01 规则编码：差评答卷（source_type=4） */
+    private static final String RULE_R01 = "R01";
+    /** 0–100 制默认低分阈值（设计默认：0–100 满意度 ≤ 60） */
+    private static final int DEFAULT_LOW_SCORE_100 = 60;
+
+    private final SurveyTicketTriggerRuleMapper ruleMapper;
+    private final SurveyAnswerMapper answerMapper;
+    private final SurveyInfoMapper surveyInfoMapper;
+    private final ISurveyTicketService ticketService;
+    private final ISysDeptService deptService;
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onAnswerSubmitted(AnswerSubmittedEvent event) {
+        if (event == null || event.answerId() == null || !Integer.valueOf(1).equals(event.validFlag())) {
+            return;
+        }
+        try {
+            SurveyTicketTriggerRule rule = ruleMapper.selectOne(Wrappers.<SurveyTicketTriggerRule>lambdaQuery()
+                .eq(SurveyTicketTriggerRule::getRuleCode, RULE_R01)
+                .eq(SurveyTicketTriggerRule::getEnabled, 1)
+                .last("limit 1"));
+            // 仅自动建单模式触发；仅提示/关闭模式不自动建单（候选列表另行展示）
+            if (rule == null || !Integer.valueOf(1).equals(rule.getActionMode())) {
+                return;
+            }
+            SurveyAnswer answer = answerMapper.selectById(event.answerId());
+            if (answer == null || !Integer.valueOf(0).equals(answer.getEnable())
+                || !Integer.valueOf(1).equals(answer.getStatus())
+                || !Integer.valueOf(1).equals(answer.getValidFlag())) {
+                return;
+            }
+            BigDecimal score = answer.getSatisfactionScore();
+            if (score == null || !meetsLowScore(score, rule.getConditionJson())) {
+                return;
+            }
+            SurveyInfo survey = surveyInfoMapper.selectById(answer.getSurveyId());
+            DeptRef dept = resolveDept(rule, answer, survey);
+            // 责任科室无法归属时仅提示，不自动建单（§3.0.4 B）
+            if (dept == null || dept.id() == null) {
+                return;
+            }
+            TicketCreateDto dto = new TicketCreateDto();
+            dto.setTitle("差评答卷整改-答卷#" + answer.getId());
+            dto.setTicketType(rule.getTicketType());
+            dto.setPriority(rule.getPriority());
+            if (rule.getDueDays() != null && rule.getDueDays() > 0) {
+                dto.setDueDate(new Date(System.currentTimeMillis() + rule.getDueDays() * 86_400_000L));
+            }
+            dto.setSourceType(4);
+            dto.setSourceRefId(answer.getId());
+            dto.setSourceDesc("答卷#" + answer.getId() + " 满意度 " + score);
+            dto.setRequirement("针对差评答卷#" + answer.getId() + "（满意度 " + score + "）进行原因分析并落实整改");
+            dto.setRuleCode(RULE_R01);
+            dto.setRespDeptId(dept.id());
+            dto.setRespDeptName(dept.name());
+            ticketService.create(dto);
+        } catch (Exception e) {
+            log.warn("R01 差评答卷自动建单失败 answerId={}: {}", event.answerId(), e.getMessage());
+        }
+    }
+
+    /**
+     * 判断满意度是否达到低分阈值：5 分制取 condition.lowScore（默认 2），
+     * 0–100 制取默认 60（亦支持 condition.lowScore100 覆盖）。
+     */
+    private boolean meetsLowScore(BigDecimal score, String conditionJson) {
+        JsonNode condition;
+        try {
+            condition = JsonSupport.parse(conditionJson);
+        } catch (Exception e) {
+            condition = null;
+        }
+        if (score.compareTo(BigDecimal.valueOf(5)) <= 0) {
+            double lowScore = condition != null && condition.hasNonNull("lowScore")
+                ? condition.get("lowScore").asDouble() : 2d;
+            return score.doubleValue() <= lowScore;
+        }
+        double threshold = condition != null && condition.hasNonNull("lowScore100")
+            ? condition.get("lowScore100").asDouble() : DEFAULT_LOW_SCORE_100;
+        return score.doubleValue() <= threshold;
+    }
+
+    /**
+     * 责任科室归属策略（resp_dept_strategy）：1 来源科室 → 2 问卷归属科室 → 3 指定科室；缺省按 1→2 回退。
+     */
+    private DeptRef resolveDept(SurveyTicketTriggerRule rule, SurveyAnswer answer, SurveyInfo survey) {
+        Long sourceDeptId = answer.getVisitDeptId() != null ? answer.getVisitDeptId() : answer.getDeptId();
+        String sourceDeptName = answer.getVisitDeptName() != null ? answer.getVisitDeptName() : answer.getDeptName();
+        Long surveyDeptId = survey == null ? null : survey.getDeptId();
+        String surveyDeptName = survey == null ? null : survey.getDeptName();
+        Integer strategy = rule.getRespDeptStrategy() == null ? 1 : rule.getRespDeptStrategy();
+        if (strategy == 3 && rule.getRespDeptId() != null) {
+            Long fixedId = rule.getRespDeptId();
+            String fixedName = null;
+            SysDeptVo dept = deptService.selectDeptById(fixedId);
+            if (dept != null) {
+                fixedName = dept.getDeptName();
+            }
+            return new DeptRef(fixedId, fixedName);
+        }
+        if (strategy == 2) {
+            if (surveyDeptId != null) {
+                return new DeptRef(surveyDeptId, surveyDeptName);
+            }
+            if (sourceDeptId != null) {
+                return new DeptRef(sourceDeptId, sourceDeptName);
+            }
+        } else {
+            if (sourceDeptId != null) {
+                return new DeptRef(sourceDeptId, sourceDeptName);
+            }
+            if (surveyDeptId != null) {
+                return new DeptRef(surveyDeptId, surveyDeptName);
+            }
+        }
+        return null;
+    }
+
+    private record DeptRef(Long id, String name) {
+    }
+}

@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <parent>
+        <groupId>com.cmcc.survey</groupId>
+        <artifactId>modules</artifactId>
+        <version>${revision}</version>
+    </parent>
+    <modelVersion>4.0.0</modelVersion>
+
+    <artifactId>survey</artifactId>
+
+    <description>
+        问卷业务模块（域优先包结构：survey / collect / analysis / operation / integration / workbench / support）
+    </description>
+
+    <dependencies>
+        <!-- 题目引擎 -->
+        <dependency>
+            <groupId>com.cmcc.survey</groupId>
+            <artifactId>question-engine</artifactId>
+        </dependency>
+
+        <!-- 复用系统模块（用户/角色/部门/字典等） -->
+        <dependency>
+            <groupId>com.cmcc.survey</groupId>
+            <artifactId>system</artifactId>
+        </dependency>
+
+        <!-- 通用工具 -->
+        <dependency>
+            <groupId>com.cmcc.survey</groupId>
+            <artifactId>common-core</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>com.cmcc.survey</groupId>
+            <artifactId>common-mybatis</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>com.cmcc.survey</groupId>
+            <artifactId>common-web</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>com.cmcc.survey</groupId>
+            <artifactId>common-doc</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>com.cmcc.survey</groupId>
+            <artifactId>common-log</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>com.cmcc.survey</groupId>
+            <artifactId>common-excel</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>com.cmcc.survey</groupId>
+            <artifactId>common-security</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>com.cmcc.survey</groupId>
+            <artifactId>common-satoken</artifactId>
+        </dependency>
+    </dependencies>
+
+</project>

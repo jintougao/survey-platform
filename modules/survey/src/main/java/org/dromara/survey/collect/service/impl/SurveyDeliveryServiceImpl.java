@@ -1,0 +1,571 @@
+package org.dromara.survey.collect.service.impl;
+
+import cn.hutool.core.util.RandomUtil;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import lombok.RequiredArgsConstructor;
+import org.dromara.common.core.exception.ServiceException;
+import org.dromara.common.core.utils.MapstructUtils;
+import org.dromara.common.core.utils.StringUtils;
+import org.dromara.common.mybatis.core.page.PageQuery;
+import org.dromara.common.satoken.utils.LoginHelper;
+import org.dromara.survey.collect.domain.SurveyChannelBind;
+import org.dromara.survey.collect.domain.SurveyDelivery;
+import org.dromara.survey.collect.domain.SurveyDeliveryLog;
+import org.dromara.survey.collect.domain.SurveyLink;
+import org.dromara.survey.collect.mapper.SurveyChannelBindMapper;
+import org.dromara.survey.collect.mapper.SurveyDeliveryLogMapper;
+import org.dromara.survey.collect.mapper.SurveyDeliveryMapper;
+import org.dromara.survey.collect.mapper.SurveyLinkMapper;
+import org.dromara.survey.collect.service.ISurveyDeliveryService;
+import org.dromara.survey.collect.service.dto.DeliveryLogQueryDto;
+import org.dromara.survey.collect.service.dto.DeliveryTriggerDto;
+import org.dromara.survey.collect.service.dto.LinkCreateDto;
+import org.dromara.survey.collect.service.dto.LinkResultDto;
+import org.dromara.survey.collect.service.dto.SurveyChannelBindDto;
+import org.dromara.survey.collect.service.dto.SurveyDeliveryDto;
+import org.dromara.survey.collect.service.dto.SurveyDeliveryLogDto;
+import org.dromara.survey.survey.domain.SurveyInfo;
+import org.dromara.survey.survey.domain.SurveyVersion;
+import org.dromara.survey.survey.domain.enums.VersionStatusEnum;
+import org.dromara.survey.survey.mapper.SurveyInfoMapper;
+import org.dromara.survey.survey.mapper.SurveyVersionMapper;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+
+/**
+ * 投放任务服务实现
+ * <p>状态机：0 草稿 → 1 待生效 → 2 投放中 → 3 已停止 / 4 已达标 / 5 已结束 / 9 已取消</p>
+ */
+@Service
+@RequiredArgsConstructor
+public class SurveyDeliveryServiceImpl implements ISurveyDeliveryService {
+
+    private final SurveyDeliveryMapper deliveryMapper;
+    private final SurveyDeliveryLogMapper logMapper;
+    private final SurveyChannelBindMapper channelBindMapper;
+    private final SurveyLinkMapper linkMapper;
+    private final SurveyInfoMapper surveyInfoMapper;
+    private final SurveyVersionMapper versionMapper;
+
+    @Value("${survey.delivery.base-url:https://survey.example}")
+    private String baseUrl = "https://survey.example";
+    @Value("${survey.link.sign-secret:survey-link-secret}")
+    private String signSecret = "survey-link-secret";
+
+    @Override
+    public Page<SurveyDeliveryDto> page(SurveyDeliveryDto query, PageQuery pageQuery) {
+        QueryWrapper<SurveyDelivery> wrapper = new QueryWrapper<>();
+        if (query != null) {
+            wrapper.eq(query.getSurveyId() != null, "survey_id", query.getSurveyId());
+            wrapper.eq(query.getTargetType() != null, "target_type", query.getTargetType());
+            wrapper.eq(query.getStatus() != null, "status", query.getStatus());
+            wrapper.eq(query.getTriggerType() != null, "trigger_type", query.getTriggerType());
+            wrapper.eq(query.getPeriodType() != null, "period_type", query.getPeriodType());
+            wrapper.like(StringUtils.isNotBlank(query.getTaskName()), "task_name", query.getTaskName());
+            wrapper.like(StringUtils.isNotBlank(query.getChannelCodes()), "channel_codes", query.getChannelCodes());
+        }
+        wrapper.ne("status", 9);
+        wrapper.orderByDesc("id");
+        Page<SurveyDelivery> page = deliveryMapper.selectPage(pageQuery.build(), wrapper);
+        Page<SurveyDeliveryDto> result = new Page<>(page.getCurrent(), page.getSize(), page.getTotal());
+        List<SurveyDeliveryDto> records = new ArrayList<>();
+        for (SurveyDelivery entity : page.getRecords()) {
+            records.add(MapstructUtils.convert(entity, SurveyDeliveryDto.class));
+        }
+        result.setRecords(records);
+        return result;
+    }
+
+    @Override
+    public SurveyDeliveryDto detail(Long id) {
+        return MapstructUtils.convert(requireDelivery(id), SurveyDeliveryDto.class);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Long create(SurveyDeliveryDto dto) {
+        if (dto == null || dto.getSurveyId() == null || dto.getVersionId() == null) {
+            throw new ServiceException("问卷与版本不能为空");
+        }
+        SurveyInfo survey = surveyInfoMapper.selectById(dto.getSurveyId());
+        if (survey == null) {
+            throw new ServiceException("问卷不存在");
+        }
+        SurveyVersion version = versionMapper.selectById(dto.getVersionId());
+        if (version == null || !VersionStatusEnum.ACTIVE.getCode().equals(version.getStatus())) {
+            throw new ServiceException("投放任务只能锁定生效版本");
+        }
+        SurveyDelivery entity = MapstructUtils.convert(dto, SurveyDelivery.class);
+        Date now = new Date();
+        Long userId = LoginHelper.getUserId();
+        entity.setId(null);
+        if (entity.getAnonymousOverride() == null) {
+            entity.setAnonymousOverride(0);
+        }
+        if (entity.getTargetType() == null) {
+            entity.setTargetType(1);
+        }
+        if (entity.getPeriodType() == null) {
+            entity.setPeriodType(1);
+        }
+        if (entity.getTriggerType() == null) {
+            entity.setTriggerType(1);
+        }
+        if (entity.getBizType() == null) {
+            entity.setBizType(1);
+        }
+        if (entity.getTaskName() == null) {
+            entity.setTaskName(survey.getTitle());
+        }
+        if (entity.getStartTime() == null && entity.getEndTime() == null) {
+            entity.setStartTime(version.getStartTime());
+            entity.setEndTime(version.getEndTime());
+        }
+        int status = 0;
+        if (Integer.valueOf(2).equals(entity.getTriggerType())) {
+            status = entity.getTriggerTime() != null && entity.getTriggerTime().after(now) ? 1 : 2;
+        }
+        entity.setStatus(status);
+        entity.setAnswerCount(0);
+        entity.setValidAnswerCount(0);
+        entity.setReachCount(0);
+        entity.setCreator(userId);
+        entity.setUpdater(userId);
+        entity.setCreateTime(now);
+        entity.setUpdateTime(now);
+        deliveryMapper.insert(entity);
+        return entity.getId();
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void update(SurveyDeliveryDto dto) {
+        SurveyDelivery exist = requireDelivery(dto.getId());
+        if (!Integer.valueOf(0).equals(exist.getStatus()) && !Integer.valueOf(1).equals(exist.getStatus())
+            && !Integer.valueOf(3).equals(exist.getStatus())) {
+            throw new ServiceException("仅草稿/待生效/已停止任务可修改");
+        }
+        SurveyDelivery entity = MapstructUtils.convert(dto, SurveyDelivery.class);
+        entity.setStatus(exist.getStatus());
+        entity.setAnswerCount(exist.getAnswerCount());
+        entity.setValidAnswerCount(exist.getValidAnswerCount());
+        entity.setReachCount(exist.getReachCount());
+        entity.setUpdater(LoginHelper.getUserId());
+        entity.setUpdateTime(new Date());
+        deliveryMapper.updateById(entity);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void remove(List<Long> ids) {
+        if (ids == null) {
+            return;
+        }
+        for (Long id : ids) {
+            SurveyDelivery delivery = requireDelivery(id);
+            if (!Integer.valueOf(0).equals(delivery.getStatus()) && !Integer.valueOf(9).equals(delivery.getStatus())) {
+                throw new ServiceException("仅草稿任务可取消");
+            }
+            delivery.setStatus(9);
+            delivery.setUpdater(LoginHelper.getUserId());
+            delivery.setUpdateTime(new Date());
+            deliveryMapper.updateById(delivery);
+        }
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void start(Long id) {
+        SurveyDelivery delivery = requireDelivery(id);
+        if (!Integer.valueOf(0).equals(delivery.getStatus()) && !Integer.valueOf(1).equals(delivery.getStatus())
+            && !Integer.valueOf(3).equals(delivery.getStatus())) {
+            throw new ServiceException("当前状态不可投放");
+        }
+        SurveyVersion version = versionMapper.selectById(delivery.getVersionId());
+        if (version == null || !VersionStatusEnum.ACTIVE.getCode().equals(version.getStatus())) {
+            throw new ServiceException("锁定版本不是生效版本，请调整投放任务");
+        }
+        Date now = new Date();
+        if (delivery.getEndTime() != null && now.after(delivery.getEndTime())) {
+            throw new ServiceException("投放窗口已结束");
+        }
+        if (delivery.getStartTime() != null && now.before(delivery.getStartTime())) {
+            delivery.setStatus(1);
+        } else {
+            delivery.setStatus(2);
+        }
+        delivery.setUpdater(LoginHelper.getUserId());
+        delivery.setUpdateTime(now);
+        deliveryMapper.updateById(delivery);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void stop(Long id) {
+        SurveyDelivery delivery = requireDelivery(id);
+        if (!Integer.valueOf(2).equals(delivery.getStatus()) && !Integer.valueOf(1).equals(delivery.getStatus())) {
+            throw new ServiceException("当前状态不可停止");
+        }
+        delivery.setStatus(3);
+        delivery.setUpdater(LoginHelper.getUserId());
+        delivery.setUpdateTime(new Date());
+        deliveryMapper.updateById(delivery);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void resume(Long id) {
+        SurveyDelivery delivery = requireDelivery(id);
+        if (!Integer.valueOf(3).equals(delivery.getStatus())) {
+            throw new ServiceException("仅已停止的任务可恢复");
+        }
+        Date now = new Date();
+        if (delivery.getEndTime() != null && now.after(delivery.getEndTime())) {
+            throw new ServiceException("投放窗口已结束，无法恢复");
+        }
+        delivery.setStatus(2);
+        delivery.setUpdater(LoginHelper.getUserId());
+        delivery.setUpdateTime(now);
+        deliveryMapper.updateById(delivery);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void trigger(Long id, DeliveryTriggerDto dto) {
+        SurveyDelivery delivery = requireDelivery(id);
+        if (Integer.valueOf(2).equals(delivery.getStatus()) || Integer.valueOf(0).equals(delivery.getStatus())) {
+            if (Integer.valueOf(0).equals(delivery.getStatus())) {
+                delivery.setStatus(2);
+                delivery.setUpdateTime(new Date());
+                deliveryMapper.updateById(delivery);
+            }
+        } else {
+            throw new ServiceException("仅草稿或投放中的任务可下发");
+        }
+        List<String> channels = dto == null || dto.getChannelCodes() == null || dto.getChannelCodes().isEmpty()
+            ? splitChannels(delivery.getChannelCodes()) : dto.getChannelCodes();
+        Date now = new Date();
+        int target = dto == null || dto.getTargetCount() == null ? 0 : dto.getTargetCount();
+        for (String channel : channels) {
+            SurveyDeliveryLog log = new SurveyDeliveryLog();
+            log.setDeliveryId(delivery.getId());
+            log.setBatchNo("TR" + System.currentTimeMillis() + RandomUtil.randomNumbers(3));
+            log.setChannelCode(channel);
+            log.setAction("TRIGGER");
+            log.setTargetCount(target);
+            log.setSuccessCount(target);
+            log.setFailCount(0);
+            log.setStatus(1);
+            log.setContentSummary(dto == null ? null : dto.getContentSummary());
+            log.setOperatorId(LoginHelper.getUserId());
+            log.setOperatorName(LoginHelper.getUsername());
+            log.setStartTime(now);
+            log.setEndTime(now);
+            log.setCreateTime(now);
+            logMapper.insert(log);
+        }
+        delivery.setReachCount((delivery.getReachCount() == null ? 0 : delivery.getReachCount()) + target);
+        delivery.setUpdateTime(now);
+        deliveryMapper.updateById(delivery);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public LinkResultDto createLink(Long id, LinkCreateDto dto) {
+        SurveyDelivery delivery = requireDelivery(id);
+        Date now = new Date();
+        SurveyLink link = new SurveyLink();
+        link.setLinkNo(generateLinkNo());
+        link.setSurveyId(delivery.getSurveyId());
+        link.setVersionId(delivery.getVersionId());
+        link.setDeliveryId(delivery.getId());
+        link.setLinkType(dto == null || dto.getLinkType() == null ? 1 : dto.getLinkType());
+        link.setToken(RandomUtil.randomString(32));
+        link.setExpireTime(dto != null && dto.getExpireTime() != null ? dto.getExpireTime()
+            : (delivery.getEndTime() != null ? delivery.getEndTime() : new Date(now.getTime() + 30L * 86_400_000L)));
+        link.setAccessControl(dto == null ? null : dto.getAccessControl());
+        link.setChannelCode(dto != null && StringUtils.isNotBlank(dto.getChannelCode()) ? dto.getChannelCode()
+            : firstChannel(delivery.getChannelCodes()));
+        link.setLang(dto == null ? null : dto.getLang());
+        link.setStatus(0);
+        link.setCreator(LoginHelper.getUserId());
+        link.setUpdater(LoginHelper.getUserId());
+        link.setCreateTime(now);
+        link.setUpdateTime(now);
+        link.setSign(hmac(link.getLinkNo() + "." + link.getToken()));
+        linkMapper.insert(link);
+        return toLinkResult(link);
+    }
+
+    @Override
+    public byte[] qrcode(Long id) {
+        SurveyLink link = linkMapper.selectOne(Wrappers.<SurveyLink>lambdaQuery()
+            .eq(SurveyLink::getDeliveryId, id)
+            .eq(SurveyLink::getStatus, 0)
+            .orderByDesc(SurveyLink::getId)
+            .last("limit 1"));
+        if (link == null) {
+            link = new SurveyLink();
+            SurveyDelivery delivery = requireDelivery(id);
+            link.setLinkNo("DL-" + id);
+            link.setSurveyId(delivery.getSurveyId());
+            link.setVersionId(delivery.getVersionId());
+            link.setDeliveryId(id);
+            link.setToken("preview");
+            link.setSign("");
+        }
+        String url = toLinkResult(link).getUrl();
+        try {
+            Class<?> qrClass = Class.forName("cn.hutool.extra.qrcode.QrCodeUtil");
+            Object image = qrClass.getMethod("generate", String.class, int.class, int.class).invoke(null, url, 300, 300);
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            javax.imageio.ImageIO.write((java.awt.image.BufferedImage) image, "png", out);
+            return out.toByteArray();
+        } catch (Throwable ignored) {
+            return placeholderPng(url);
+        }
+    }
+
+    @Override
+    public String embedCode(Long id, String form, Integer height) {
+        SurveyDelivery delivery = requireDelivery(id);
+        int h = height == null || height < 200 ? 640 : height;
+        String linkNo = "DL-" + delivery.getId();
+        String url = baseUrl + "/app/survey/entry/" + linkNo;
+        String f = form == null ? "iframe" : form.toLowerCase();
+        return switch (f) {
+            case "js" -> "<div id=\"survey-embed-" + id + "\"></div><script src=\"" + baseUrl
+                + "/embed/survey.js?linkNo=" + linkNo + "&height=" + h + "\"></script>";
+            case "link" -> "<a href=\"" + url + "\" target=\"_blank\">填写问卷</a>";
+            default -> "<iframe src=\"" + url + "\" width=\"100%\" height=\"" + h
+                + "\" frameborder=\"0\" allowfullscreen></iframe>";
+        };
+    }
+
+    @Override
+    public Page<SurveyDeliveryLogDto> logPage(DeliveryLogQueryDto query, PageQuery pageQuery) {
+        QueryWrapper<SurveyDeliveryLog> wrapper = new QueryWrapper<>();
+        if (query != null) {
+            wrapper.eq(query.getDeliveryId() != null, "delivery_id", query.getDeliveryId());
+            wrapper.eq(StringUtils.isNotBlank(query.getChannelCode()), "channel_code", query.getChannelCode());
+            wrapper.eq(StringUtils.isNotBlank(query.getAction()), "action", query.getAction());
+            wrapper.eq(StringUtils.isNotBlank(query.getBatchNo()), "batch_no", query.getBatchNo());
+        }
+        wrapper.orderByDesc("id");
+        Page<SurveyDeliveryLog> page = logMapper.selectPage(pageQuery.build(), wrapper);
+        Page<SurveyDeliveryLogDto> result = new Page<>(page.getCurrent(), page.getSize(), page.getTotal());
+        List<SurveyDeliveryLogDto> records = new ArrayList<>();
+        for (SurveyDeliveryLog entity : page.getRecords()) {
+            records.add(MapstructUtils.convert(entity, SurveyDeliveryLogDto.class));
+        }
+        result.setRecords(records);
+        return result;
+    }
+
+    @Override
+    public Page<SurveyChannelBindDto> channelPage(SurveyChannelBindDto query, PageQuery pageQuery) {
+        QueryWrapper<SurveyChannelBind> wrapper = new QueryWrapper<>();
+        if (query != null) {
+            wrapper.eq(StringUtils.isNotBlank(query.getChannelCode()), "channel_code", query.getChannelCode());
+            wrapper.eq(query.getSurveyId() != null, "survey_id", query.getSurveyId());
+            wrapper.eq(query.getStatus() != null, "status", query.getStatus());
+        }
+        wrapper.orderByAsc("sort_order").orderByDesc("id");
+        Page<SurveyChannelBind> page = channelBindMapper.selectPage(pageQuery.build(), wrapper);
+        Page<SurveyChannelBindDto> result = new Page<>(page.getCurrent(), page.getSize(), page.getTotal());
+        List<SurveyChannelBindDto> records = new ArrayList<>();
+        for (SurveyChannelBind entity : page.getRecords()) {
+            records.add(MapstructUtils.convert(entity, SurveyChannelBindDto.class));
+        }
+        result.setRecords(records);
+        return result;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public boolean recordAnswer(Long deliveryId, boolean valid) {
+        SurveyDelivery delivery = deliveryMapper.selectById(deliveryId);
+        if (delivery == null) {
+            return false;
+        }
+        delivery.setAnswerCount((delivery.getAnswerCount() == null ? 0 : delivery.getAnswerCount()) + 1);
+        if (valid) {
+            delivery.setValidAnswerCount((delivery.getValidAnswerCount() == null ? 0 : delivery.getValidAnswerCount()) + 1);
+        }
+        boolean reached = false;
+        // 样本达标按有效回收量判定（§3.0.6.2）
+        if (Integer.valueOf(2).equals(delivery.getStatus())) {
+            if (delivery.getSampleTarget() != null && delivery.getSampleTarget() > 0
+                && delivery.getValidAnswerCount() >= delivery.getSampleTarget()) {
+                reached = true;
+            }
+            if (delivery.getSampleMax() != null && delivery.getSampleMax() > 0
+                && delivery.getValidAnswerCount() >= delivery.getSampleMax()) {
+                reached = true;
+            }
+            if (reached) {
+                delivery.setStatus(4);
+            }
+        }
+        delivery.setUpdateTime(new Date());
+        deliveryMapper.updateById(delivery);
+        return reached;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Long createRecheck(Long sourceTicketId, Long surveyId, Long versionId, String taskName) {
+        SurveyDeliveryDto dto = new SurveyDeliveryDto();
+        dto.setSurveyId(surveyId);
+        dto.setVersionId(versionId);
+        dto.setTaskName(taskName == null ? "复测投放" : taskName);
+        dto.setTargetType(1);
+        dto.setBizType(2);
+        dto.setSourceTicketId(sourceTicketId);
+        dto.setTriggerType(1);
+        dto.setPeriodType(1);
+        return create(dto);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public String sendBatch(Long deliveryId, String action, String channelCode, Integer targetCount, String contentSummary) {
+        SurveyDelivery delivery = deliveryMapper.selectById(deliveryId);
+        if (delivery == null) {
+            throw new ServiceException("投放任务不存在");
+        }
+        Date now = new Date();
+        String batchNo = action + System.currentTimeMillis() + RandomUtil.randomNumbers(3);
+        int target = targetCount == null ? 0 : targetCount;
+        SurveyDeliveryLog log = new SurveyDeliveryLog();
+        log.setDeliveryId(deliveryId);
+        log.setBatchNo(batchNo);
+        log.setChannelCode(channelCode);
+        log.setAction(action);
+        log.setTargetCount(target);
+        log.setSuccessCount(target);
+        log.setFailCount(0);
+        log.setStatus(1);
+        log.setContentSummary(contentSummary == null ? null : contentSummary.length() > 200 ? contentSummary.substring(0, 200) : contentSummary);
+        log.setOperatorId(LoginHelper.getUserId());
+        log.setOperatorName(LoginHelper.getUsername());
+        log.setStartTime(now);
+        log.setEndTime(now);
+        log.setCreateTime(now);
+        logMapper.insert(log);
+        delivery.setReachCount((delivery.getReachCount() == null ? 0 : delivery.getReachCount()) + target);
+        delivery.setUpdateTime(now);
+        deliveryMapper.updateById(delivery);
+        return batchNo;
+    }
+
+    private SurveyDelivery requireDelivery(Long id) {
+        SurveyDelivery delivery = id == null ? null : deliveryMapper.selectById(id);
+        if (delivery == null || Integer.valueOf(9).equals(delivery.getStatus())) {
+            throw new ServiceException("投放任务不存在");
+        }
+        return delivery;
+    }
+
+    private LinkResultDto toLinkResult(SurveyLink link) {
+        LinkResultDto dto = new LinkResultDto();
+        dto.setId(link.getId());
+        dto.setLinkNo(link.getLinkNo());
+        dto.setToken(link.getToken());
+        dto.setSign(link.getSign());
+        dto.setExpireTime(link.getExpireTime());
+        String url = baseUrl + "/app/survey/entry/" + link.getLinkNo();
+        if (StringUtils.isNotBlank(link.getToken())) {
+            url += "?t=" + link.getToken();
+        }
+        dto.setUrl(url);
+        return dto;
+    }
+
+    private String generateLinkNo() {
+        String date = new SimpleDateFormat("yyyyMMdd").format(new Date());
+        for (int i = 0; i < 5; i++) {
+            String no = "OP-" + date + "-" + RandomUtil.randomNumbers(4);
+            Long count = linkMapper.selectCount(Wrappers.<SurveyLink>lambdaQuery().eq(SurveyLink::getLinkNo, no));
+            if (count == null || count == 0) {
+                return no;
+            }
+        }
+        return "OP-" + date + "-" + RandomUtil.randomNumbers(8);
+    }
+
+    private List<String> splitChannels(String channels) {
+        List<String> list = new ArrayList<>();
+        if (StringUtils.isNotBlank(channels)) {
+            for (String s : channels.split(",")) {
+                if (StringUtils.isNotBlank(s)) {
+                    list.add(s.trim());
+                }
+            }
+        }
+        return list;
+    }
+
+    private String firstChannel(String channels) {
+        List<String> list = splitChannels(channels);
+        return list.isEmpty() ? null : list.get(0);
+    }
+
+    private String hmac(String data) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(signSecret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            byte[] bytes = mac.doFinal(data.getBytes(StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder();
+            for (byte b : bytes) {
+                sb.append(String.format("%02x", b));
+            }
+            return sb.toString();
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    /** 无 zxing 依赖时的占位图（确定性图案，仅用于展示占位；引入 zxing 后自动生成真实二维码） */
+    private byte[] placeholderPng(String content) {
+        try {
+            int size = 300;
+            java.awt.image.BufferedImage image = new java.awt.image.BufferedImage(size, size, java.awt.image.BufferedImage.TYPE_INT_RGB);
+            java.awt.Graphics2D g = image.createGraphics();
+            g.setColor(java.awt.Color.WHITE);
+            g.fillRect(0, 0, size, size);
+            g.setColor(java.awt.Color.BLACK);
+            int cells = 25;
+            int cellSize = size / cells;
+            int seed = content.hashCode();
+            for (int y = 0; y < cells; y++) {
+                for (int x = 0; x < cells; x++) {
+                    seed = seed * 1103515245 + 12345;
+                    boolean finder = (x < 7 && y < 7) || (x >= cells - 7 && y < 7) || (x < 7 && y >= cells - 7);
+                    boolean border = finder && (x % 7 == 0 || y % 7 == 0 || (x % 7 >= 2 && x % 7 <= 4 && y % 7 >= 2 && y % 7 <= 4));
+                    boolean dot = ((seed >>> 16) & 1) == 1;
+                    if (border || (dot && !finder)) {
+                        g.fillRect(x * cellSize, y * cellSize, cellSize, cellSize);
+                    }
+                }
+            }
+            g.dispose();
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            javax.imageio.ImageIO.write(image, "png", out);
+            return out.toByteArray();
+        } catch (Exception e) {
+            return new byte[0];
+        }
+    }
+}

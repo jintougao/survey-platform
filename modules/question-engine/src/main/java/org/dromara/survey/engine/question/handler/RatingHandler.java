@@ -61,21 +61,18 @@ public class RatingHandler implements QuestionHandler {
                 throw new ServiceException("评分题数值量表不使用选项");
             }
             JsonNode schema = EngineJson.parse(payload.optionsSchema());
-            BigDecimal min = payload.minValue();
-            BigDecimal max = payload.maxValue();
-            if (min == null && schema.isObject()) {
-                min = EngineJson.decimal(schema, "min");
+            if (!schema.isObject()) {
+                throw new ServiceException("评分题数值量表必须配置 optionsSchema");
             }
-            if (max == null && schema.isObject()) {
-                max = EngineJson.decimal(schema, "max");
-            }
+            BigDecimal min = payload.minValue() != null ? payload.minValue() : EngineJson.decimal(schema, "min");
+            BigDecimal max = payload.maxValue() != null ? payload.maxValue() : EngineJson.decimal(schema, "max");
             if (min == null || max == null) {
                 throw new ServiceException("评分题数值量表必须配置最小值与最大值");
             }
             if (min.compareTo(max) >= 0) {
                 throw new ServiceException("评分题最小值必须小于最大值");
             }
-            if (schema.isObject() && schema.has("step") && !schema.get("step").isNull()) {
+            if (schema.has("step") && !schema.get("step").isNull()) {
                 if (!schema.get("step").isNumber()) {
                     throw new ServiceException("评分步长非法");
                 }

@@ -19,8 +19,8 @@ import org.dromara.survey.survey.mapper.SurveyLogicRuleMapper;
 import org.dromara.survey.survey.mapper.SurveyVersionMapper;
 import org.dromara.survey.survey.mapper.SurveyVersionQuestionMapper;
 import org.dromara.survey.survey.service.ISurveyQuestionService;
-import org.dromara.survey.survey.service.dto.QuestionSaveDto;
-import org.dromara.survey.survey.service.dto.QuestionSaveResultDto;
+import org.dromara.survey.survey.domain.dto.QuestionSaveDto;
+import org.dromara.survey.survey.domain.dto.QuestionSaveResultDto;
 import org.dromara.survey.survey.support.QuestionCowSupport;
 import org.dromara.survey.survey.support.QuestionDefinitionValidator;
 import org.dromara.survey.survey.support.QuestionRuleJsonValidator;
@@ -29,7 +29,6 @@ import org.dromara.survey.survey.support.TranslationCompletenessChecker;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -52,6 +51,7 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
     private final SurveyLogicRuleMapper logicRuleMapper;
     private final TranslationCompletenessChecker completenessChecker;
     private final ISysDeptService deptService;
+    private final QuestionDefinitionValidator questionDefinitionValidator;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -76,7 +76,7 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
             cowSupport.checkVisible(question);
         } else {
             // 新建题目库行
-            QuestionDefinitionValidator.validateAndNormalize(dto);
+            questionDefinitionValidator.validateAndNormalize(dto);
             validateRelatedDept(dto.getRelatedDeptId());
             question = buildQuestion(dto);
             question.setEnable(QuestionEnableEnum.ENABLED.getCode());
@@ -138,7 +138,7 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
         Long finalQuestionId = existingQuestion.getId();
         if (QuestionSaveSupport.hasContentField(dto)) {
             QuestionSaveDto candidate = QuestionSaveSupport.buildCandidate(existingQuestion, dto);
-            QuestionDefinitionValidator.validateAndNormalize(candidate);
+            questionDefinitionValidator.validateAndNormalize(candidate);
             validateRelatedDept(candidate.getRelatedDeptId());
             if (QuestionSaveSupport.isContentChanged(existingQuestion, candidate)) {
                 long refCount = cowSupport.countReferences(existingQuestion.getId());

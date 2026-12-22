@@ -22,7 +22,7 @@ import org.dromara.survey.collect.domain.dto.AnswerDraftDto;
 import org.dromara.survey.collect.domain.dto.AnswerSubmitResultDto;
 import org.dromara.survey.collect.domain.dto.AppSurveyDetailDto;
 import org.dromara.survey.collect.domain.dto.SurveyEntryDto;
-import org.dromara.survey.survey.service.dto.SurveyTextDto;
+import org.dromara.survey.survey.domain.dto.SurveyTextDto;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;

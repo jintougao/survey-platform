@@ -60,6 +60,9 @@ public abstract class AbstractChoiceHandler implements QuestionHandler {
         if (!QuestionSupport.isBlank(payload.optionsSchema())) {
             throw new ServiceException("选择题不支持 optionsSchema");
         }
+        if (payload.textMaxLength() != null) {
+            throw new ServiceException("选择题不支持 textMaxLength");
+        }
         List<OptionItem> options = options(payload);
         if (options.size() < 2) {
             throw new ServiceException("选择题至少需要2个选项");

@@ -1,13 +1,13 @@
 package org.dromara.survey.survey.converter;
 
-import org.dromara.survey.survey.controller.web.vo.ApprovalFlowVo;
-import org.dromara.survey.survey.controller.web.vo.ApprovalSubmitResultVo;
-import org.dromara.survey.survey.controller.web.vo.ApprovalTaskVo;
-import org.dromara.survey.survey.controller.web.vo.ApprovalVo;
-import org.dromara.survey.survey.service.dto.ApprovalDto;
-import org.dromara.survey.survey.service.dto.ApprovalFlowDto;
-import org.dromara.survey.survey.service.dto.ApprovalSubmitResultDto;
-import org.dromara.survey.survey.service.dto.ApprovalTaskDto;
+import org.dromara.survey.survey.domain.vo.ApprovalFlowVo;
+import org.dromara.survey.survey.domain.vo.ApprovalSubmitResultVo;
+import org.dromara.survey.survey.domain.vo.ApprovalTaskVo;
+import org.dromara.survey.survey.domain.vo.ApprovalVo;
+import org.dromara.survey.survey.domain.dto.ApprovalDto;
+import org.dromara.survey.survey.domain.dto.ApprovalFlowDto;
+import org.dromara.survey.survey.domain.dto.ApprovalSubmitResultDto;
+import org.dromara.survey.survey.domain.dto.ApprovalTaskDto;
 
 import java.util.ArrayList;
 import java.util.List;

@@ -2,12 +2,12 @@ package org.dromara.survey.survey.service;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import org.dromara.common.mybatis.core.page.PageQuery;
-import org.dromara.survey.survey.service.dto.FromTemplateDto;
-import org.dromara.survey.survey.service.dto.SurveyCreateResultDto;
-import org.dromara.survey.survey.service.dto.SurveyTemplateDto;
-import org.dromara.survey.survey.service.dto.SurveyTemplateVersionCreateDto;
-import org.dromara.survey.survey.service.dto.SurveyTemplateVersionDto;
-import org.dromara.survey.survey.service.dto.SurveyTemplateVersionQuestionDto;
+import org.dromara.survey.survey.domain.dto.FromTemplateDto;
+import org.dromara.survey.survey.domain.dto.SurveyCreateResultDto;
+import org.dromara.survey.survey.domain.dto.SurveyTemplateDto;
+import org.dromara.survey.survey.domain.dto.SurveyTemplateVersionCreateDto;
+import org.dromara.survey.survey.domain.dto.SurveyTemplateVersionDto;
+import org.dromara.survey.survey.domain.dto.SurveyTemplateVersionQuestionDto;
 
 import java.util.List;
 

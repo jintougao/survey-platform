@@ -12,7 +12,7 @@ import org.dromara.survey.operation.mapper.SurveyTicketMapper;
 import org.dromara.survey.survey.domain.SurveyInfo;
 import org.dromara.survey.survey.mapper.SurveyInfoMapper;
 import org.dromara.survey.survey.service.ISurveyApprovalService;
-import org.dromara.survey.survey.service.dto.ApprovalTaskDto;
+import org.dromara.survey.survey.domain.dto.ApprovalTaskDto;
 import org.dromara.survey.workbench.service.IWorkbenchService;
 import org.springframework.stereotype.Service;
 

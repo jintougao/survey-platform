@@ -4,7 +4,7 @@ import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.dromara.common.mybatis.core.mapper.BaseMapperPlus;
 import org.dromara.survey.survey.domain.SurveyInfo;
-import org.dromara.survey.survey.service.dto.SurveyDto;
+import org.dromara.survey.survey.domain.dto.SurveyDto;
 
 /**
  * 满意度问卷主表 Mapper

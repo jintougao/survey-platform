@@ -53,6 +53,9 @@ public class RankingHandler implements QuestionHandler {
 
     @Override
     public void validateDefinition(QuestionPayload payload) {
+        if (payload.textMaxLength() != null) {
+            throw new ServiceException("排序题不支持 textMaxLength");
+        }
         List<OptionItem> options = QuestionSupport.parseOptions(payload.options(), false, false);
         if (options.size() < 2) {
             throw new ServiceException("排序题至少需要2个候选项");

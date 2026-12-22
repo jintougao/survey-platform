@@ -1,8 +1,8 @@
 package org.dromara.survey.survey.service;
 
-import org.dromara.survey.survey.service.dto.ApprovalDto;
-import org.dromara.survey.survey.service.dto.ApprovalSubmitResultDto;
-import org.dromara.survey.survey.service.dto.ApprovalTaskDto;
+import org.dromara.survey.survey.domain.dto.ApprovalDto;
+import org.dromara.survey.survey.domain.dto.ApprovalSubmitResultDto;
+import org.dromara.survey.survey.domain.dto.ApprovalTaskDto;
 
 import java.util.List;
 

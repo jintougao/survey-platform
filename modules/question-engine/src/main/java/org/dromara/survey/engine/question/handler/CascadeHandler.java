@@ -261,11 +261,23 @@ public class CascadeHandler implements QuestionHandler {
                 }
             }
         }
-        int minDepth = schema.has("minDepth") && schema.get("minDepth").isNumber() ? schema.get("minDepth").asInt() : 1;
+        int minDepth = 1;
+        if (schema.has("minDepth") && !schema.get("minDepth").isNull()) {
+            if (!schema.get("minDepth").isNumber()) {
+                throw new ServiceException("级联题 minDepth 非法");
+            }
+            minDepth = schema.get("minDepth").asInt();
+        }
         if (minDepth < 1 || minDepth > levels.size()) {
             throw new ServiceException("级联题 minDepth 非法");
         }
-        boolean requireFullPath = schema.has("requireFullPath") && schema.get("requireFullPath").asBoolean(false);
+        boolean requireFullPath = false;
+        if (schema.has("requireFullPath") && !schema.get("requireFullPath").isNull()) {
+            if (!schema.get("requireFullPath").isBoolean()) {
+                throw new ServiceException("级联题 requireFullPath 非法");
+            }
+            requireFullPath = schema.get("requireFullPath").asBoolean();
+        }
         return new CascadeSchema(levels, options, minDepth, requireFullPath);
     }
 }

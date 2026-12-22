@@ -1,8 +1,11 @@
 package org.dromara.survey.engine.spi;
 
 /**
- * 文件题附件引用校验回调（由 survey 侧实现：附件存在性 / 归属校验）
- * <p>见《问卷题目架构设计》§5.9 / §5.1.1。</p>
+ * SPI钩子 文件题附件引用校验回调（由 survey 侧实现：附件存在性 / 归属校验）
+ * <p>
+ *     在 FileSpiConfig.java 装配
+ *     见《问卷题目架构设计》§5.9 / §5.1.1。
+ * </p>
  */
 @FunctionalInterface
 public interface FileReferenceValidator {

@@ -13,6 +13,5 @@ import java.util.Map;
  * @param postName 岗位名称
  * @param extra    扩展参数
  */
-public record ParamContext(String userType, Long deptId, String deptName,
-                           Long postId, String postName, Map<String, String> extra) {
+public record ParamContext(String userType, Long deptId, String deptName, Long postId, String postName, Map<String, String> extra) {
 }

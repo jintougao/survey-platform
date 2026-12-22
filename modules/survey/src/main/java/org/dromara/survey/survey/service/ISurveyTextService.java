@@ -1,7 +1,7 @@
 package org.dromara.survey.survey.service;
 
-import org.dromara.survey.survey.service.dto.MissingTranslationDto;
-import org.dromara.survey.survey.service.dto.SurveyTextDto;
+import org.dromara.survey.survey.domain.dto.MissingTranslationDto;
+import org.dromara.survey.survey.domain.dto.SurveyTextDto;
 
 import java.util.List;
 

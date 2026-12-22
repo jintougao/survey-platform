@@ -1,7 +1,7 @@
 package org.dromara.survey.collect.domain.vo;
 
 import lombok.Data;
-import org.dromara.survey.survey.controller.web.vo.SurveyTextVo;
+import org.dromara.survey.survey.domain.vo.SurveyTextVo;
 
 import java.io.Serial;
 import java.io.Serializable;

@@ -12,6 +12,5 @@ import java.util.List;
  * @param optionKeys   基础选项 key 列表（选择题/排序题候选项，非选项题为空列表）
  * @param ruleJson     条件规则 JSON（rule_json，可空）
  */
-public record LogicQuestion(Long id, int questionNo, int questionType, boolean required,
-                            List<String> optionKeys, String ruleJson) {
+public record LogicQuestion(Long id, int questionNo, int questionType, boolean required, List<String> optionKeys, String ruleJson) {
 }

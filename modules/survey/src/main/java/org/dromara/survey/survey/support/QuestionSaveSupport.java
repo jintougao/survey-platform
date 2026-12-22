@@ -5,7 +5,7 @@ import org.dromara.common.core.exception.ServiceException;
 import org.dromara.common.core.utils.StringUtils;
 import org.dromara.survey.support.utils.JsonSupport;
 import org.dromara.survey.survey.domain.Question;
-import org.dromara.survey.survey.service.dto.QuestionSaveDto;
+import org.dromara.survey.survey.domain.dto.QuestionSaveDto;
 
 import java.math.BigDecimal;
 import java.util.Objects;

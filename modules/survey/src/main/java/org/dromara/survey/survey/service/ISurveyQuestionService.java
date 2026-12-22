@@ -1,7 +1,7 @@
 package org.dromara.survey.survey.service;
 
-import org.dromara.survey.survey.service.dto.QuestionSaveDto;
-import org.dromara.survey.survey.service.dto.QuestionSaveResultDto;
+import org.dromara.survey.survey.domain.dto.QuestionSaveDto;
+import org.dromara.survey.survey.domain.dto.QuestionSaveResultDto;
 
 import java.util.List;
 

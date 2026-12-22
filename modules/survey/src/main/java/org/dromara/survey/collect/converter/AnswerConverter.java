@@ -31,9 +31,9 @@ import org.dromara.survey.collect.domain.dto.PoolStatsDto;
 import org.dromara.survey.collect.domain.dto.SurveyAnswerDto;
 import org.dromara.survey.collect.domain.dto.SurveyEntryDto;
 import org.dromara.survey.survey.converter.SurveyConverter;
-import org.dromara.survey.survey.controller.web.vo.SurveyTextVo;
-import org.dromara.survey.survey.controller.web.vo.VersionQuestionVo;
-import org.dromara.survey.survey.service.dto.SurveyTextDto;
+import org.dromara.survey.survey.domain.vo.SurveyTextVo;
+import org.dromara.survey.survey.domain.vo.VersionQuestionVo;
+import org.dromara.survey.survey.domain.dto.SurveyTextDto;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;

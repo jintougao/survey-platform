@@ -1,9 +1,9 @@
 package org.dromara.survey.survey.service;
 
-import org.dromara.survey.survey.service.dto.LogicRuleDto;
-import org.dromara.survey.survey.service.dto.LogicRuleSaveDto;
-import org.dromara.survey.survey.service.dto.SurveyPreviewDto;
-import org.dromara.survey.survey.service.dto.SurveyVersionUpdateDto;
+import org.dromara.survey.survey.domain.dto.LogicRuleDto;
+import org.dromara.survey.survey.domain.dto.LogicRuleSaveDto;
+import org.dromara.survey.survey.domain.dto.SurveyPreviewDto;
+import org.dromara.survey.survey.domain.dto.SurveyVersionUpdateDto;
 
 import java.util.List;
 

@@ -1,9 +1,9 @@
 package org.dromara.survey.collect.domain.dto;
 
 import lombok.Data;
-import org.dromara.survey.survey.service.dto.LogicRuleDto;
-import org.dromara.survey.survey.service.dto.SurveyTextDto;
-import org.dromara.survey.survey.service.dto.VersionQuestionDto;
+import org.dromara.survey.survey.domain.dto.LogicRuleDto;
+import org.dromara.survey.survey.domain.dto.SurveyTextDto;
+import org.dromara.survey.survey.domain.dto.VersionQuestionDto;
 
 import java.io.Serial;
 import java.io.Serializable;

@@ -1,13 +1,13 @@
 package org.dromara.survey.survey.converter;
 
 import org.dromara.common.core.utils.MapstructUtils;
-import org.dromara.survey.survey.controller.web.vo.SurveyTemplateVersionCreateVo;
-import org.dromara.survey.survey.controller.web.vo.SurveyTemplateVersionDetailVo;
-import org.dromara.survey.survey.controller.web.vo.SurveyTemplateVersionQuestionVo;
-import org.dromara.survey.survey.controller.web.vo.SurveyTemplateVersionVo;
-import org.dromara.survey.survey.service.dto.SurveyTemplateVersionCreateDto;
-import org.dromara.survey.survey.service.dto.SurveyTemplateVersionDto;
-import org.dromara.survey.survey.service.dto.SurveyTemplateVersionQuestionDto;
+import org.dromara.survey.survey.domain.vo.SurveyTemplateVersionCreateVo;
+import org.dromara.survey.survey.domain.vo.SurveyTemplateVersionDetailVo;
+import org.dromara.survey.survey.domain.vo.SurveyTemplateVersionQuestionVo;
+import org.dromara.survey.survey.domain.vo.SurveyTemplateVersionVo;
+import org.dromara.survey.survey.domain.dto.SurveyTemplateVersionCreateDto;
+import org.dromara.survey.survey.domain.dto.SurveyTemplateVersionDto;
+import org.dromara.survey.survey.domain.dto.SurveyTemplateVersionQuestionDto;
 
 import java.util.List;
 

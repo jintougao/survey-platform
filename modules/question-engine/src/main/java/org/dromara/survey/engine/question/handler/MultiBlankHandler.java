@@ -52,6 +52,9 @@ public class MultiBlankHandler implements QuestionHandler {
         if (!QuestionSupport.isBlank(payload.options())) {
             throw new ServiceException("多空填空题不支持选项");
         }
+        if (payload.textMaxLength() != null) {
+            throw new ServiceException("多空填空题不支持 textMaxLength");
+        }
         blanks(payload);
     }
 

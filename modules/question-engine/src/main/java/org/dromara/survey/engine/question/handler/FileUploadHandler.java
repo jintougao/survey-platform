@@ -58,6 +58,9 @@ public class FileUploadHandler implements QuestionHandler {
         if (!QuestionSupport.isBlank(payload.options())) {
             throw new ServiceException("文件上传题不支持 options");
         }
+        if (payload.textMaxLength() != null) {
+            throw new ServiceException("文件上传题不支持 textMaxLength");
+        }
         FileSchema schema = schema(payload);
         if (payload.required() && schema.minCount() < 1) {
             throw new ServiceException("必答文件题最小上传数须大于等于1");

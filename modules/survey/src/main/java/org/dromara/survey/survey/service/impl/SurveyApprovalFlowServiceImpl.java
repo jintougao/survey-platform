@@ -11,7 +11,7 @@ import org.dromara.survey.support.utils.SurveyAuditHelper;
 import org.dromara.survey.survey.domain.SurveyApprovalFlow;
 import org.dromara.survey.survey.mapper.SurveyApprovalFlowMapper;
 import org.dromara.survey.survey.service.ISurveyApprovalFlowService;
-import org.dromara.survey.survey.service.dto.ApprovalFlowDto;
+import org.dromara.survey.survey.domain.dto.ApprovalFlowDto;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 

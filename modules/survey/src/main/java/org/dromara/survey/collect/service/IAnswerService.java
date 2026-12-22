@@ -13,7 +13,7 @@ import org.dromara.survey.collect.domain.dto.AnswerSubmitResultDto;
 import org.dromara.survey.collect.domain.dto.AppSurveyDetailDto;
 import org.dromara.survey.collect.domain.dto.SurveyAnswerDto;
 import org.dromara.survey.collect.domain.dto.SurveyEntryDto;
-import org.dromara.survey.survey.service.dto.SurveyTextDto;
+import org.dromara.survey.survey.domain.dto.SurveyTextDto;
 
 import java.util.List;
 

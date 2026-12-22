@@ -41,14 +41,14 @@
 | 框架 | Spring Boot 3.5.16、Undertow（Web 容器） |
 | ORM / 数据访问 | MyBatis 3.5.19、MyBatis-Plus 3.5.16、dynamic-datasource 4.3.1、P6Spy |
 | 数据库 | MySQL 8.x（InnoDB / utf8mb4，唯一目标库；DDL 脚本见 `script/sql/`） |
-| 缓存 / 锁 | Redis、Redisson 3.52.0、Lock4j 2.2.7 |
+| 缓存 / 锁 | Caffeine（进程内缓存）、本地可重入锁（`@LocalLock`） |
 | 认证鉴权 | Sa-Token 1.45.0 + RBAC（RuoYi-Vue-Plus 权限体系） |
 | 任务调度 | SnailJob 1.10.0 |
 | 工具库 | Hutool 5.8.43、MapStruct-Plus 1.5.0、Lombok、BouncyCastle |
 | 文件与消息 | FastExcel 1.3.0（Excel 导入导出）、AWS S3 SDK（对象存储适配）、sms4j 3.3.5（短信） |
 | 登录 / 定位 | JustAuth 1.16.7（第三方登录）、ip2region 3.3.7（离线 IP 定位） |
 | 接口文档 | SpringDoc 2.8.17 |
-| 监控 | Spring Boot Admin Client 3.5.8 |
+| 监控 | Spring Boot Actuator（健康检查/指标端点） |
 | 工程 | Maven 聚合工程（`local` / `dev`(默认) / `prod` 三套 profile） |
 
 ## 仓库结构
@@ -56,7 +56,7 @@
 ```
 survey-platform
 ├── admin                        # 唯一启动器（Spring Boot 入口 + application*.yml 配置）
-├── common                       # 通用组件：common-bom / core / mybatis / redis / satoken / security /
+├── common                       # 通用组件：common-bom / core / mybatis / cache / satoken / security /
 │                                #   web / log / excel / oss / sms / social / tenant / doc / sse / ...
 ├── modules
 │   ├── system                   # 系统管理模块（用户/角色/部门/字典/参数/日志等，RuoYi 底座）
@@ -85,12 +85,12 @@ survey-platform
 ### 环境要求
 
 - JDK 17+、Maven 3.9+
-- MySQL 8.x（开发环境）；Redis 6+
+- MySQL 8.x（开发环境）；无需部署 Redis（缓存/会话/锁/限流均为进程内实现，仅支持单实例部署）
 
 ### 配置说明
 
 - `admin/src/main/resources/application.yml`：通用配置（默认端口 `8090`，`context-path: /survey`，验证码、日志、上传大小等）
-- `admin/src/main/resources/application-dev.yml` / `application-prod.yml`：数据源、Redis、短信、对象存储、SSO 等环境相关配置
+- `admin/src/main/resources/application-dev.yml` / `application-prod.yml`：数据源、短信、对象存储、SSO 等环境相关配置
 - Maven profile：`local` / `dev`（默认）/ `prod`，通过 `-Plocal` / `-Pprod` 切换
 
 ### 初始化与启动
@@ -110,7 +110,7 @@ java -jar admin/target/admin.jar
 
 - 服务地址：`http://localhost:8090/survey`
 - 接口文档：已启用 springdoc（`springdoc.api-docs.enabled=true`）
-- 其他运行方式：`script/docker/` 提供 docker-compose 编排（MySQL/Redis/Nginx 等）；`.run/` 提供 IDEA 运行配置
+- 其他运行方式：`script/docker/` 提供 docker-compose 编排（MySQL/Nginx/MinIO 等）；`.run/` 提供 IDEA 运行配置
 
 ## 开发约定
 

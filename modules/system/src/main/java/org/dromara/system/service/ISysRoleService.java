@@ -214,7 +214,7 @@ public interface ISysRoleService {
      * <p>
      * 先判断角色是否绑定用户，若无绑定则直接返回
      * 然后遍历当前所有在线Token，查找拥有该角色的用户并强制登出
-     * 注意：在线用户量过大时，操作可能导致 Redis 阻塞，需谨慎调用
+     * 注意：在线用户量过大时，操作可能导致 缓存阻塞，需谨慎调用
      * </p>
      *
      * @param roleId 角色ID
@@ -226,7 +226,7 @@ public interface ISysRoleService {
      *
      * <p>
      * 遍历当前所有在线Token，匹配用户ID列表中的用户，强制登出
-     * 注意：在线用户量过大时，操作可能导致 Redis 阻塞，需谨慎调用
+     * 注意：在线用户量过大时，操作可能导致 缓存阻塞，需谨慎调用
      * </p>
      *
      * @param userIds 需要清除的用户ID列表

@@ -10,11 +10,11 @@ import com.baomidou.mybatisplus.core.plugins.InterceptorIgnoreHelper;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.dromara.common.cache.utils.LocalCacheUtils;
 import org.dromara.common.core.constant.GlobalConstants;
 import org.dromara.common.core.utils.SpringUtils;
 import org.dromara.common.core.utils.StringUtils;
 import org.dromara.common.core.utils.reflect.ReflectUtils;
-import org.dromara.common.redis.utils.RedisUtils;
 import org.dromara.common.satoken.utils.LoginHelper;
 
 import java.util.Stack;
@@ -29,7 +29,7 @@ import java.util.function.Supplier;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public class TenantHelper {
 
-    private static final String DYNAMIC_TENANT_KEY = GlobalConstants.GLOBAL_REDIS_KEY + "dynamicTenant";
+    private static final String DYNAMIC_TENANT_KEY = GlobalConstants.GLOBAL_CACHE_KEY + "dynamicTenant";
 
     private static final ThreadLocal<String> TEMP_DYNAMIC_TENANT = new ThreadLocal<>();
 
@@ -136,7 +136,7 @@ public class TenantHelper {
             return;
         }
         String cacheKey = DYNAMIC_TENANT_KEY + ":" + LoginHelper.getUserId();
-        RedisUtils.setCacheObject(cacheKey, tenantId);
+        LocalCacheUtils.setCacheObject(cacheKey, tenantId);
         SaHolder.getStorage().set(cacheKey, tenantId);
     }
 
@@ -160,11 +160,11 @@ public class TenantHelper {
         SaStorage storage = SaHolder.getStorage();
         String cacheKey = DYNAMIC_TENANT_KEY + ":" + LoginHelper.getUserId();
         tenantId = storage.getString(cacheKey);
-        // 如果为 -1 说明已经查过redis并且不存在值 则直接返回null
+        // 如果为 -1 说明已经查过缓存并且不存在值 则直接返回null
         if (StringUtils.isNotBlank(tenantId)) {
             return tenantId.equals("-1") ? null : tenantId;
         }
-        tenantId = RedisUtils.getCacheObject(cacheKey);
+        tenantId = LocalCacheUtils.getCacheObject(cacheKey);
         storage.set(cacheKey, StringUtils.isBlank(tenantId) ? "-1" : tenantId);
         return tenantId;
     }
@@ -182,7 +182,7 @@ public class TenantHelper {
         }
         TEMP_DYNAMIC_TENANT.remove();
         String cacheKey = DYNAMIC_TENANT_KEY + ":" + LoginHelper.getUserId();
-        RedisUtils.deleteObject(cacheKey);
+        LocalCacheUtils.deleteObject(cacheKey);
         SaHolder.getStorage().delete(cacheKey);
     }
 

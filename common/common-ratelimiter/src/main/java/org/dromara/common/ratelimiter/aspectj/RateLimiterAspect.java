@@ -12,9 +12,8 @@ import org.dromara.common.core.utils.ServletUtils;
 import org.dromara.common.core.utils.SpringUtils;
 import org.dromara.common.core.utils.StringUtils;
 import org.dromara.common.ratelimiter.annotation.RateLimiter;
+import org.dromara.common.ratelimiter.core.LocalRateLimiter;
 import org.dromara.common.ratelimiter.enums.LimitType;
-import org.dromara.common.redis.utils.RedisUtils;
-import org.redisson.api.RateType;
 import org.springframework.context.expression.BeanFactoryResolver;
 import org.springframework.context.expression.MethodBasedEvaluationContext;
 import org.springframework.core.DefaultParameterNameDiscoverer;
@@ -26,6 +25,7 @@ import org.springframework.expression.common.TemplateParserContext;
 import org.springframework.expression.spel.standard.SpelExpressionParser;
 
 import java.lang.reflect.Method;
+import java.util.UUID;
 
 /**
  * 限流处理
@@ -35,6 +35,11 @@ import java.lang.reflect.Method;
 @Slf4j
 @Aspect
 public class RateLimiterAspect {
+
+    /**
+     * 当前实例标识(用于实例限流)
+     */
+    private static final String INSTANCE_ID = UUID.randomUUID().toString();
 
     /**
      * 定义spel表达式解析器
@@ -57,11 +62,7 @@ public class RateLimiterAspect {
         int timeout = rateLimiter.timeout();
         try {
             String combineKey = getCombineKey(rateLimiter, point);
-            RateType rateType = RateType.OVERALL;
-            if (rateLimiter.limitType() == LimitType.CLUSTER) {
-                rateType = RateType.PER_CLIENT;
-            }
-            long number = RedisUtils.rateLimiter(combineKey, rateType, count, time, timeout);
+            long number = LocalRateLimiter.tryAcquire(combineKey, count, time, timeout);
             if (number == -1) {
                 String message = rateLimiter.message();
                 if (StringUtils.startsWith(message, "{") && StringUtils.endsWith(message, "}")) {
@@ -105,7 +106,7 @@ public class RateLimiterAspect {
             stringBuffer.append(ServletUtils.getClientIP()).append(":");
         } else if (rateLimiter.limitType() == LimitType.CLUSTER) {
             // 获取客户端实例id
-            stringBuffer.append(RedisUtils.getClient().getId()).append(":");
+            stringBuffer.append(INSTANCE_ID).append(":");
         }
         return stringBuffer.append(key).toString();
     }

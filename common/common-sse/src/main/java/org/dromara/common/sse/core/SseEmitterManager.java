@@ -4,16 +4,15 @@ import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.map.MapUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.dromara.common.core.utils.SpringUtils;
-import org.dromara.common.redis.utils.RedisUtils;
 import org.dromara.common.sse.dto.SseMessageDto;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
@@ -27,9 +26,9 @@ import java.util.function.Consumer;
 public class SseEmitterManager {
 
     /**
-     * 订阅的频道
+     * 消息主题订阅者集合(进程内)
      */
-    private final static String SSE_TOPIC = "global:sse";
+    private final List<Consumer<SseMessageDto>> subscribers = new CopyOnWriteArrayList<>();
 
     private final static Map<Long, Map<String, SseEmitter>> USER_TOKEN_EMITTERS = new ConcurrentHashMap<>();
 
@@ -160,7 +159,9 @@ public class SseEmitterManager {
      * @param consumer 处理SSE消息的消费者函数
      */
     public void subscribeMessage(Consumer<SseMessageDto> consumer) {
-        RedisUtils.subscribe(SSE_TOPIC, SseMessageDto.class, consumer);
+        if (consumer != null) {
+            subscribers.add(consumer);
+        }
     }
 
     /**
@@ -209,10 +210,9 @@ public class SseEmitterManager {
         SseMessageDto broadcastMessage = new SseMessageDto();
         broadcastMessage.setMessage(sseMessageDto.getMessage());
         broadcastMessage.setUserIds(sseMessageDto.getUserIds());
-        RedisUtils.publish(SSE_TOPIC, broadcastMessage, consumer -> {
-            log.info("SSE发送主题订阅消息topic:{} session keys:{} message:{}",
-                SSE_TOPIC, sseMessageDto.getUserIds(), sseMessageDto.getMessage());
-        });
+        log.info("SSE发布订阅消息 session keys:{} message:{}",
+            sseMessageDto.getUserIds(), sseMessageDto.getMessage());
+        dispatchMessage(broadcastMessage);
     }
 
     /**
@@ -223,8 +223,22 @@ public class SseEmitterManager {
     public void publishAll(String message) {
         SseMessageDto broadcastMessage = new SseMessageDto();
         broadcastMessage.setMessage(message);
-        RedisUtils.publish(SSE_TOPIC, broadcastMessage, consumer -> {
-            log.info("SSE发送主题订阅消息topic:{} message:{}", SSE_TOPIC, message);
-        });
+        log.info("SSE发布订阅消息 message:{}", message);
+        dispatchMessage(broadcastMessage);
+    }
+
+    /**
+     * 进程内分发SSE订阅消息
+     *
+     * @param message 要分发的SSE消息对象
+     */
+    private void dispatchMessage(SseMessageDto message) {
+        for (Consumer<SseMessageDto> subscriber : subscribers) {
+            try {
+                subscriber.accept(message);
+            } catch (Exception e) {
+                log.error("SSE订阅消息消费异常", e);
+            }
+        }
     }
 }

@@ -533,5 +533,3 @@ create table sys_client (
     update_time         datetime      default null        comment '更新时间',
     primary key (id)
 ) engine=innodb comment='系统授权表';
-
-

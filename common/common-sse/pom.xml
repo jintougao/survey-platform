@@ -22,10 +22,6 @@
         </dependency>
         <dependency>
             <groupId>com.cmcc.survey</groupId>
-            <artifactId>common-redis</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>com.cmcc.survey</groupId>
             <artifactId>common-satoken</artifactId>
         </dependency>
         <dependency>

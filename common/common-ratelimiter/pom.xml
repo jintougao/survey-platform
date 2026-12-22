@@ -20,11 +20,6 @@
             <groupId>com.cmcc.survey</groupId>
             <artifactId>common-core</artifactId>
         </dependency>
-
-        <dependency>
-            <groupId>com.cmcc.survey</groupId>
-            <artifactId>common-redis</artifactId>
-        </dependency>
     </dependencies>
 
 </project>

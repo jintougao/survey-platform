@@ -155,8 +155,6 @@ insert into sys_menu values('131', '分配角色',     '1',   '1', 'user-auth/ro
 insert into sys_menu values('132', '字典数据',     '1',   '6', 'dict-data/index/:dictId', 'system/dict/data', '', 1, 1, 'C', '1', '0', 'system:dict:list',         '#',               201, 1, sysdate(), null, null, '/system/dict');
 insert into sys_menu values('133', '文件配置管理',  '1',   '10', 'oss-config/index',              'system/oss/config', '', 1, 1, 'C', '1', '0', 'system:ossConfig:list',  '#',                201, 1, sysdate(), null, null, '/system/oss');
 
--- springboot-admin监控
-insert into sys_menu values('117',  'Admin监控',   '2',   '5',  'Admin',            'monitor/admin/index',         '', 1, 0, 'C', '0', '0', 'monitor:admin:list',           'dashboard',     201, 1, sysdate(), null, null, 'Admin监控菜单');
 -- oss菜单
 insert into sys_menu values('118',  '文件管理',     '1',   '10', 'oss',              'system/oss/index',            '', 1, 0, 'C', '0', '0', 'system:oss:list',              'upload',        201, 1, sysdate(), null, null, '文件管理菜单');
 -- snail-job server控制台
@@ -949,9 +947,9 @@ insert into sys_role_menu values (103, 2159);
 -- ------------------------------------------------------------
 -- 6. 业务系统参数预置（sys_config 101-135；密钥类配置不入库）
 -- ------------------------------------------------------------
-insert into sys_config values (101, '000000', '系统名称（品牌）', 'survey.brand.system-name', '满意度调查系统', 'N', 201, 1, now(), null, null, '系统名称（品牌）');
-insert into sys_config values (102, '000000', '主题色（品牌）', 'survey.brand.theme-color', '#1759BE', 'N', 201, 1, now(), null, null, '主题色（品牌）');
-insert into sys_config values (103, '000000', '患者端底部说明（品牌）', 'survey.brand.patient-footer', '感谢您对医院服务的监督与支持', 'N', 201, 1, now(), null, null, '患者端底部说明（品牌）');
+insert into sys_config values (101, '000000', '系统名称', 'survey.brand.system-name', '满意度调查系统', 'N', 201, 1, now(), null, null, '系统名称');
+insert into sys_config values (102, '000000', '主题色', 'survey.brand.theme-color', '#1759BE', 'N', 201, 1, now(), null, null, '主题色');
+insert into sys_config values (103, '000000', '患者端底部说明', 'survey.brand.patient-footer', '感谢您对医院服务的监督与支持', 'N', 201, 1, now(), null, null, '患者端底部说明');
 insert into sys_config values (104, '000000', '模板复制策略：QUESTIONS_ONLY / ALL', 'survey.template.copy-options', 'QUESTIONS_ONLY', 'N', 201, 1, now(), null, null, '模板复制策略：QUESTIONS_ONLY / ALL');
 insert into sys_config values (105, '000000', '末级审批通过自动生效（false 时人工正式发布）', 'survey.approval.auto-publish', 'true', 'N', 201, 1, now(), null, null, '末级审批通过自动生效（false 时人工正式发布）');
 insert into sys_config values (106, '000000', '审批超时 2 倍升级提醒院级管理员', 'survey.approval.overdue-escalate', 'true', 'N', 201, 1, now(), null, null, '审批超时 2 倍升级提醒院级管理员');

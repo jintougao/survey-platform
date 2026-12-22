@@ -21,7 +21,7 @@ import org.dromara.common.social.topiam.AuthTopIamRequest;
  */
 public class SocialUtils  {
 
-    private static final AuthRedisStateCache STATE_CACHE = SpringUtils.getBean(AuthRedisStateCache.class);
+    private static final AuthLocalStateCache STATE_CACHE = SpringUtils.getBean(AuthLocalStateCache.class);
 
     @SuppressWarnings("unchecked")
     public static AuthResponse<AuthUser> loginAuth(String source, String code, String state, SocialProperties socialProperties) throws AuthException {

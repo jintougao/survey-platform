@@ -2,9 +2,9 @@ package org.dromara.common.tenant.manager;
 
 import com.baomidou.mybatisplus.core.plugins.InterceptorIgnoreHelper;
 import lombok.extern.slf4j.Slf4j;
+import org.dromara.common.cache.manager.LocalCacheManager;
 import org.dromara.common.core.constant.GlobalConstants;
 import org.dromara.common.core.utils.StringUtils;
-import org.dromara.common.redis.manager.PlusSpringCacheManager;
 import org.dromara.common.tenant.helper.TenantHelper;
 import org.springframework.cache.Cache;
 
@@ -14,7 +14,7 @@ import org.springframework.cache.Cache;
  * @author Lion Li
  */
 @Slf4j
-public class TenantSpringCacheManager extends PlusSpringCacheManager {
+public class TenantSpringCacheManager extends LocalCacheManager {
 
     public TenantSpringCacheManager() {
     }
@@ -24,7 +24,7 @@ public class TenantSpringCacheManager extends PlusSpringCacheManager {
         if (InterceptorIgnoreHelper.willIgnoreTenantLine("")) {
             return super.getCache(name);
         }
-        if (StringUtils.contains(name, GlobalConstants.GLOBAL_REDIS_KEY)) {
+        if (StringUtils.contains(name, GlobalConstants.GLOBAL_CACHE_KEY)) {
             return super.getCache(name);
         }
         String tenantId = TenantHelper.getTenantId();

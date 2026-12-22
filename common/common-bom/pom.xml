@@ -85,7 +85,7 @@
             <!-- 缓存服务 -->
             <dependency>
                 <groupId>com.cmcc.survey</groupId>
-                <artifactId>common-redis</artifactId>
+                <artifactId>common-cache</artifactId>
                 <version>${revision}</version>
             </dependency>
 

@@ -1,7 +1,7 @@
 package org.dromara.common.tenant.core;
 
+import org.dromara.common.cache.utils.LocalCacheUtils;
 import org.dromara.common.core.constant.GlobalConstants;
-import org.dromara.common.redis.utils.RedisUtils;
 import org.dromara.common.satoken.core.dao.PlusSaTokenDao;
 
 import java.time.Duration;
@@ -16,12 +16,12 @@ public class TenantSaTokenDao extends PlusSaTokenDao {
 
     @Override
     public String get(String key) {
-        return super.get(GlobalConstants.GLOBAL_REDIS_KEY + key);
+        return super.get(GlobalConstants.GLOBAL_CACHE_KEY + key);
     }
 
     @Override
     public void set(String key, String value, long timeout) {
-        super.set(GlobalConstants.GLOBAL_REDIS_KEY + key, value, timeout);
+        super.set(GlobalConstants.GLOBAL_CACHE_KEY + key, value, timeout);
     }
 
     /**
@@ -42,7 +42,7 @@ public class TenantSaTokenDao extends PlusSaTokenDao {
      */
     @Override
     public void delete(String key) {
-        super.delete(GlobalConstants.GLOBAL_REDIS_KEY + key);
+        super.delete(GlobalConstants.GLOBAL_CACHE_KEY + key);
     }
 
     /**
@@ -50,7 +50,7 @@ public class TenantSaTokenDao extends PlusSaTokenDao {
      */
     @Override
     public long getTimeout(String key) {
-        return super.getTimeout(GlobalConstants.GLOBAL_REDIS_KEY + key);
+        return super.getTimeout(GlobalConstants.GLOBAL_CACHE_KEY + key);
     }
 
     /**
@@ -69,7 +69,7 @@ public class TenantSaTokenDao extends PlusSaTokenDao {
             }
             return;
         }
-        RedisUtils.expire(GlobalConstants.GLOBAL_REDIS_KEY + key, Duration.ofSeconds(timeout));
+        LocalCacheUtils.expire(GlobalConstants.GLOBAL_CACHE_KEY + key, Duration.ofSeconds(timeout));
     }
 
 
@@ -78,7 +78,7 @@ public class TenantSaTokenDao extends PlusSaTokenDao {
      */
     @Override
     public Object getObject(String key) {
-        return super.getObject(GlobalConstants.GLOBAL_REDIS_KEY + key);
+        return super.getObject(GlobalConstants.GLOBAL_CACHE_KEY + key);
     }
 
     /**
@@ -89,7 +89,7 @@ public class TenantSaTokenDao extends PlusSaTokenDao {
      */
     @Override
     public <T> T getObject(String key, Class<T> classType) {
-        return super.getObject(GlobalConstants.GLOBAL_REDIS_KEY + key, classType);
+        return super.getObject(GlobalConstants.GLOBAL_CACHE_KEY + key, classType);
     }
 
     /**
@@ -97,7 +97,7 @@ public class TenantSaTokenDao extends PlusSaTokenDao {
      */
     @Override
     public void setObject(String key, Object object, long timeout) {
-        super.setObject(GlobalConstants.GLOBAL_REDIS_KEY + key, object, timeout);
+        super.setObject(GlobalConstants.GLOBAL_CACHE_KEY + key, object, timeout);
     }
 
     /**
@@ -118,7 +118,7 @@ public class TenantSaTokenDao extends PlusSaTokenDao {
      */
     @Override
     public void deleteObject(String key) {
-        super.deleteObject(GlobalConstants.GLOBAL_REDIS_KEY + key);
+        super.deleteObject(GlobalConstants.GLOBAL_CACHE_KEY + key);
     }
 
     /**
@@ -126,7 +126,7 @@ public class TenantSaTokenDao extends PlusSaTokenDao {
      */
     @Override
     public long getObjectTimeout(String key) {
-        return super.getObjectTimeout(GlobalConstants.GLOBAL_REDIS_KEY + key);
+        return super.getObjectTimeout(GlobalConstants.GLOBAL_CACHE_KEY + key);
     }
 
     /**
@@ -145,7 +145,7 @@ public class TenantSaTokenDao extends PlusSaTokenDao {
             }
             return;
         }
-        RedisUtils.expire(GlobalConstants.GLOBAL_REDIS_KEY + key, Duration.ofSeconds(timeout));
+        LocalCacheUtils.expire(GlobalConstants.GLOBAL_CACHE_KEY + key, Duration.ofSeconds(timeout));
     }
 
     /**
@@ -153,6 +153,6 @@ public class TenantSaTokenDao extends PlusSaTokenDao {
      */
     @Override
     public List<String> searchData(String prefix, String keyword, int start, int size, boolean sortType) {
-        return super.searchData(GlobalConstants.GLOBAL_REDIS_KEY + prefix, keyword, start, size, sortType);
+        return super.searchData(GlobalConstants.GLOBAL_CACHE_KEY + prefix, keyword, start, size, sortType);
     }
 }

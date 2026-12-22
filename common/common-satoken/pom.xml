@@ -21,7 +21,7 @@
         <!-- 缓存服务 -->
         <dependency>
             <groupId>com.cmcc.survey</groupId>
-            <artifactId>common-redis</artifactId>
+            <artifactId>common-cache</artifactId>
         </dependency>
 
         <!-- Sa-Token 权限认证, 在线文档：http://sa-token.dev33.cn/ -->
@@ -34,11 +34,6 @@
         <dependency>
             <groupId>cn.dev33</groupId>
             <artifactId>sa-token-jwt</artifactId>
-        </dependency>
-
-        <dependency>
-            <groupId>com.github.ben-manes.caffeine</groupId>
-            <artifactId>caffeine</artifactId>
         </dependency>
 
         <dependency>

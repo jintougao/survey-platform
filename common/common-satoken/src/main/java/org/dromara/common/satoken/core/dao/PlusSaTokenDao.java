@@ -2,20 +2,15 @@ package org.dromara.common.satoken.core.dao;
 
 import cn.dev33.satoken.dao.auto.SaTokenDaoBySessionFollowObject;
 import cn.dev33.satoken.util.SaFoxUtil;
-import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
-import org.dromara.common.redis.utils.RedisUtils;
+import org.dromara.common.cache.utils.LocalCacheUtils;
 
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 
 /**
- * Sa-Token持久层接口(使用框架自带RedisUtils实现 协议统一)
- * <p>
- * 采用 caffeine + redis 多级缓存 优化并发查询效率
+ * Sa-Token持久层接口(使用进程内缓存实现 无外部中间件依赖)
  * <p>
  * SaTokenDaoBySessionFollowObject 是 SaTokenDao 子集简化了session方法处理
  *
@@ -23,21 +18,12 @@ import java.util.concurrent.TimeUnit;
  */
 public class PlusSaTokenDao implements SaTokenDaoBySessionFollowObject {
 
-    private static final Cache<String, Object> CAFFEINE = Caffeine.newBuilder()
-        // 设置最后一次写入或访问后经过固定时间过期
-        .expireAfterWrite(5, TimeUnit.SECONDS)
-        // 初始的缓存空间大小
-        .initialCapacity(100)
-        // 缓存的最大条数
-        .maximumSize(1000)
-        .build();
-
     /**
      * 获取Value，如无返空
      */
     @Override
     public String get(String key) {
-        Object o = CAFFEINE.get(key, k -> RedisUtils.getCacheObject(key));
+        Object o = LocalCacheUtils.getCacheObject(key);
         return (String) o;
     }
 
@@ -51,11 +37,10 @@ public class PlusSaTokenDao implements SaTokenDaoBySessionFollowObject {
         }
         // 判断是否为永不过期
         if (timeout == NEVER_EXPIRE) {
-            RedisUtils.setCacheObject(key, value);
+            LocalCacheUtils.setCacheObject(key, value);
         } else {
-            RedisUtils.setCacheObject(key, value, Duration.ofSeconds(timeout));
+            LocalCacheUtils.setCacheObject(key, value, Duration.ofSeconds(timeout));
         }
-        CAFFEINE.invalidate(key);
     }
 
     /**
@@ -63,9 +48,8 @@ public class PlusSaTokenDao implements SaTokenDaoBySessionFollowObject {
      */
     @Override
     public void update(String key, String value) {
-        if (RedisUtils.hasKey(key)) {
-            RedisUtils.setCacheObject(key, value, true);
-            CAFFEINE.invalidate(key);
+        if (LocalCacheUtils.hasKey(key)) {
+            LocalCacheUtils.setCacheObject(key, value, true);
         }
     }
 
@@ -74,9 +58,7 @@ public class PlusSaTokenDao implements SaTokenDaoBySessionFollowObject {
      */
     @Override
     public void delete(String key) {
-        if (RedisUtils.deleteObject(key)) {
-            CAFFEINE.invalidate(key);
-        }
+        LocalCacheUtils.deleteObject(key);
     }
 
     /**
@@ -84,8 +66,8 @@ public class PlusSaTokenDao implements SaTokenDaoBySessionFollowObject {
      */
     @Override
     public long getTimeout(String key) {
-        long timeout = RedisUtils.getTimeToLive(key);
-        // 加1的目的 解决sa-token使用秒 redis是毫秒导致1秒的精度问题 手动补偿
+        long timeout = LocalCacheUtils.getTimeToLive(key);
+        // 加1的目的 解决sa-token使用秒 缓存使用纳秒导致1秒的精度问题 手动补偿
         return timeout < 0 ? timeout : timeout / 1000 + 1;
     }
 
@@ -94,17 +76,21 @@ public class PlusSaTokenDao implements SaTokenDaoBySessionFollowObject {
      */
     @Override
     public void updateTimeout(String key, long timeout) {
-        RedisUtils.expire(key, Duration.ofSeconds(timeout));
+        if (timeout == NEVER_EXPIRE) {
+            LocalCacheUtils.persist(key);
+        } else if (timeout > 0) {
+            LocalCacheUtils.expire(key, timeout);
+        } else {
+            LocalCacheUtils.deleteObject(key);
+        }
     }
-
 
     /**
      * 获取Object，如无返空
      */
     @Override
     public Object getObject(String key) {
-        Object o = CAFFEINE.get(key, k -> RedisUtils.getCacheObject(key));
-        return o;
+        return LocalCacheUtils.getCacheObject(key);
     }
 
     /**
@@ -113,11 +99,10 @@ public class PlusSaTokenDao implements SaTokenDaoBySessionFollowObject {
      * @param key 键名称
      * @return object
      */
-    @SuppressWarnings("unchecked")
     @Override
     public <T> T getObject(String key, Class<T> classType) {
-        Object o = CAFFEINE.get(key, k -> RedisUtils.getCacheObject(key));
-        return (T) o;
+        Object o = LocalCacheUtils.getCacheObject(key);
+        return classType.isInstance(o) ? classType.cast(o) : null;
     }
 
     /**
@@ -130,11 +115,10 @@ public class PlusSaTokenDao implements SaTokenDaoBySessionFollowObject {
         }
         // 判断是否为永不过期
         if (timeout == NEVER_EXPIRE) {
-            RedisUtils.setCacheObject(key, object);
+            LocalCacheUtils.setCacheObject(key, object);
         } else {
-            RedisUtils.setCacheObject(key, object, Duration.ofSeconds(timeout));
+            LocalCacheUtils.setCacheObject(key, object, Duration.ofSeconds(timeout));
         }
-        CAFFEINE.invalidate(key);
     }
 
     /**
@@ -142,9 +126,8 @@ public class PlusSaTokenDao implements SaTokenDaoBySessionFollowObject {
      */
     @Override
     public void updateObject(String key, Object object) {
-        if (RedisUtils.hasKey(key)) {
-            RedisUtils.setCacheObject(key, object, true);
-            CAFFEINE.invalidate(key);
+        if (LocalCacheUtils.hasKey(key)) {
+            LocalCacheUtils.setCacheObject(key, object, true);
         }
     }
 
@@ -153,9 +136,7 @@ public class PlusSaTokenDao implements SaTokenDaoBySessionFollowObject {
      */
     @Override
     public void deleteObject(String key) {
-        if (RedisUtils.deleteObject(key)) {
-            CAFFEINE.invalidate(key);
-        }
+        LocalCacheUtils.deleteObject(key);
     }
 
     /**
@@ -163,8 +144,8 @@ public class PlusSaTokenDao implements SaTokenDaoBySessionFollowObject {
      */
     @Override
     public long getObjectTimeout(String key) {
-        long timeout = RedisUtils.getTimeToLive(key);
-        // 加1的目的 解决sa-token使用秒 redis是毫秒导致1秒的精度问题 手动补偿
+        long timeout = LocalCacheUtils.getTimeToLive(key);
+        // 加1的目的 解决sa-token使用秒 缓存使用纳秒导致1秒的精度问题 手动补偿
         return timeout < 0 ? timeout : timeout / 1000 + 1;
     }
 
@@ -173,20 +154,23 @@ public class PlusSaTokenDao implements SaTokenDaoBySessionFollowObject {
      */
     @Override
     public void updateObjectTimeout(String key, long timeout) {
-        RedisUtils.expire(key, Duration.ofSeconds(timeout));
+        if (timeout == NEVER_EXPIRE) {
+            LocalCacheUtils.persist(key);
+        } else if (timeout > 0) {
+            LocalCacheUtils.expire(key, timeout);
+        } else {
+            LocalCacheUtils.deleteObject(key);
+        }
     }
 
     /**
      * 搜索数据
      */
-    @SuppressWarnings("unchecked")
     @Override
     public List<String> searchData(String prefix, String keyword, int start, int size, boolean sortType) {
         String keyStr = prefix + "*" + keyword + "*";
-        return (List<String>) CAFFEINE.get(keyStr, k -> {
-            Collection<String> keys = RedisUtils.keys(keyStr);
-            List<String> list = new ArrayList<>(keys);
-            return SaFoxUtil.searchList(list, start, size, sortType);
-        });
+        Collection<String> keys = LocalCacheUtils.keys(keyStr);
+        List<String> list = new ArrayList<>(keys);
+        return SaFoxUtil.searchList(list, start, size, sortType);
     }
 }

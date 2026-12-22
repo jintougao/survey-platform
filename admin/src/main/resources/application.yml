@@ -1,6 +1,6 @@
 # 开发环境配置
 server:
-  port: 8090
+  port: 8091
   servlet:
     # 应用的访问路径
     context-path: /survey
@@ -49,7 +49,7 @@ user:
 # Spring配置
 spring:
   application:
-    name: Vue-Plus
+    name: 北大医院
   threads:
     # 开启虚拟线程 仅jdk21可用
     virtual:
@@ -206,13 +206,6 @@ xss:
   # 排除链接
   excludeUrls:
     - /system/notice
-
---- # 分布式锁 lock4j 全局配置
-lock4j:
-  # 获取分布式锁超时时间，默认为 3000 毫秒
-  acquire-timeout: 3000
-  # 分布式锁的超时时间，默认为 30 秒
-  expire: 30000
 
 --- # Actuator 监控端点的配置项
 management:

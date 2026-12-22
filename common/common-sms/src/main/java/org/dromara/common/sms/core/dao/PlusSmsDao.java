@@ -1,13 +1,13 @@
 package org.dromara.common.sms.core.dao;
 
+import org.dromara.common.cache.utils.LocalCacheUtils;
 import org.dromara.common.core.constant.GlobalConstants;
-import org.dromara.common.redis.utils.RedisUtils;
 import org.dromara.sms4j.api.dao.SmsDao;
 
 import java.time.Duration;
 
 /**
- * SmsDao缓存配置 (使用框架自带RedisUtils实现 协议统一)
+ * SmsDao缓存配置 (使用进程内缓存实现 无外部中间件依赖)
  * <p>主要用于短信重试和拦截的缓存
  *
  * @author Feng
@@ -23,7 +23,7 @@ public class PlusSmsDao implements SmsDao {
      */
     @Override
     public void set(String key, Object value, long cacheTime) {
-        RedisUtils.setCacheObject(GlobalConstants.GLOBAL_REDIS_KEY + key, value, Duration.ofSeconds(cacheTime));
+        LocalCacheUtils.setCacheObject(GlobalConstants.GLOBAL_CACHE_KEY + key, value, Duration.ofSeconds(cacheTime));
     }
 
     /**
@@ -34,7 +34,7 @@ public class PlusSmsDao implements SmsDao {
      */
     @Override
     public void set(String key, Object value) {
-        RedisUtils.setCacheObject(GlobalConstants.GLOBAL_REDIS_KEY + key, value, true);
+        LocalCacheUtils.setCacheObject(GlobalConstants.GLOBAL_CACHE_KEY + key, value, true);
     }
 
     /**
@@ -45,7 +45,7 @@ public class PlusSmsDao implements SmsDao {
      */
     @Override
     public Object get(String key) {
-        return RedisUtils.getCacheObject(GlobalConstants.GLOBAL_REDIS_KEY + key);
+        return LocalCacheUtils.getCacheObject(GlobalConstants.GLOBAL_CACHE_KEY + key);
     }
 
     /**
@@ -58,7 +58,7 @@ public class PlusSmsDao implements SmsDao {
      */
     @Override
     public Object remove(String key) {
-        return RedisUtils.deleteObject(GlobalConstants.GLOBAL_REDIS_KEY + key);
+        return LocalCacheUtils.deleteObject(GlobalConstants.GLOBAL_CACHE_KEY + key);
     }
 
     /**
@@ -66,7 +66,7 @@ public class PlusSmsDao implements SmsDao {
      */
     @Override
     public void clean() {
-        RedisUtils.deleteKeys(GlobalConstants.GLOBAL_REDIS_KEY + "sms:*");
+        LocalCacheUtils.deleteKeys(GlobalConstants.GLOBAL_CACHE_KEY + "sms:*");
     }
 
 }

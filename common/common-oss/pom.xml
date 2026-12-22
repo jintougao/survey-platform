@@ -23,7 +23,7 @@
 
         <dependency>
             <groupId>com.cmcc.survey</groupId>
-            <artifactId>common-redis</artifactId>
+            <artifactId>common-cache</artifactId>
         </dependency>
 
         <!--  AWS SDK for Java 2.x  -->

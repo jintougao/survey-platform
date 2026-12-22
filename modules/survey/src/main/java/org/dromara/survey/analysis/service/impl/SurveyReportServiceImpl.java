@@ -1,6 +1,5 @@
 package org.dromara.survey.analysis.service.impl;
 
-import lombok.RequiredArgsConstructor;
 import org.dromara.common.core.exception.ServiceException;
 import org.dromara.common.core.utils.StringUtils;
 import org.dromara.common.satoken.utils.LoginHelper;
@@ -9,10 +8,10 @@ import org.dromara.survey.analysis.mapper.SurveyReportMapper;
 import org.dromara.survey.analysis.service.ISurveyAnalysisService;
 import org.dromara.survey.analysis.service.ISurveyReportService;
 import org.dromara.survey.analysis.service.ISurveyStatService;
-import org.dromara.survey.analysis.service.dto.MultiDimOverviewDto;
-import org.dromara.survey.analysis.service.dto.MultiDimQueryDto;
-import org.dromara.survey.analysis.service.dto.SurveyReportDto;
-import org.dromara.survey.analysis.service.dto.SurveyStatDto;
+import org.dromara.survey.analysis.domain.dto.MultiDimOverviewDto;
+import org.dromara.survey.analysis.domain.dto.MultiDimQueryDto;
+import org.dromara.survey.analysis.domain.dto.SurveyReportDto;
+import org.dromara.survey.analysis.domain.dto.SurveyStatDto;
 import org.dromara.survey.support.crud.AbstractCrudService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

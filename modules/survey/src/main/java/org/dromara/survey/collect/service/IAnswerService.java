@@ -2,17 +2,17 @@ package org.dromara.survey.collect.service;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import org.dromara.common.mybatis.core.page.PageQuery;
-import org.dromara.survey.collect.service.dto.AnswerDetailDto;
-import org.dromara.survey.collect.service.dto.AnswerDraftDto;
-import org.dromara.survey.collect.service.dto.AnswerExportDto;
-import org.dromara.survey.collect.service.dto.AnswerMetricsDto;
-import org.dromara.survey.collect.service.dto.AnswerQueryDto;
-import org.dromara.survey.collect.service.dto.AnswerSubmitDto;
-import org.dromara.survey.collect.service.dto.PoolStatsDto;
-import org.dromara.survey.collect.service.dto.AnswerSubmitResultDto;
-import org.dromara.survey.collect.service.dto.AppSurveyDetailDto;
-import org.dromara.survey.collect.service.dto.SurveyAnswerDto;
-import org.dromara.survey.collect.service.dto.SurveyEntryDto;
+import org.dromara.survey.collect.domain.dto.AnswerDetailDto;
+import org.dromara.survey.collect.domain.dto.AnswerDraftDto;
+import org.dromara.survey.collect.domain.dto.AnswerExportDto;
+import org.dromara.survey.collect.domain.dto.AnswerMetricsDto;
+import org.dromara.survey.collect.domain.dto.AnswerQueryDto;
+import org.dromara.survey.collect.domain.dto.AnswerSubmitDto;
+import org.dromara.survey.collect.domain.dto.PoolStatsDto;
+import org.dromara.survey.collect.domain.dto.AnswerSubmitResultDto;
+import org.dromara.survey.collect.domain.dto.AppSurveyDetailDto;
+import org.dromara.survey.collect.domain.dto.SurveyAnswerDto;
+import org.dromara.survey.collect.domain.dto.SurveyEntryDto;
 import org.dromara.survey.survey.service.dto.SurveyTextDto;
 
 import java.util.List;

@@ -1,11 +1,10 @@
 package org.dromara.survey.support.service;
 
-import org.dromara.survey.support.service.dto.SurveyFileDto;
+import org.dromara.survey.support.domain.dto.SurveyFileDto;
 import org.springframework.core.io.Resource;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.Collection;
-import java.util.List;
 
 /**
  * 附件服务（文件上传题 / 工单附件 / 表扬附件通用）

@@ -2,10 +2,10 @@ package org.dromara.survey.collect.service;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import org.dromara.common.mybatis.core.page.PageQuery;
-import org.dromara.survey.collect.controller.web.vo.EmployeeImportResultVo;
-import org.dromara.survey.collect.service.dto.SurveyAnswerDto;
-import org.dromara.survey.collect.service.dto.SurveyEmployeeDto;
-import org.dromara.survey.collect.service.dto.SurveyPatientDto;
+import org.dromara.survey.collect.domain.vo.EmployeeImportResultVo;
+import org.dromara.survey.collect.domain.dto.SurveyAnswerDto;
+import org.dromara.survey.collect.domain.dto.SurveyEmployeeDto;
+import org.dromara.survey.collect.domain.dto.SurveyPatientDto;
 
 import java.util.List;
 

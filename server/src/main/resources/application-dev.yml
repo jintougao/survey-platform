@@ -1,7 +1,7 @@
 --- # Actuator 端点鉴权配置
 monitor:
-  username: @monitor.username@
-  password: @monitor.password@
+  username: ${MONITOR_USERNAME:hos}
+  password: ${MONITOR_PASSWORD:123456}
 
 --- # snail-job 配置
 snail-job:

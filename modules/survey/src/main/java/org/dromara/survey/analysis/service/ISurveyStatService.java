@@ -1,6 +1,6 @@
 package org.dromara.survey.analysis.service;
 
-import org.dromara.survey.analysis.service.dto.SurveyStatDto;
+import org.dromara.survey.analysis.domain.dto.SurveyStatDto;
 
 /**
  * 问卷统计服务

@@ -9,17 +9,14 @@ import org.dromara.common.log.enums.BusinessType;
 import org.dromara.common.mybatis.core.page.PageQuery;
 import org.dromara.common.mybatis.core.page.TableDataInfo;
 import org.dromara.common.web.core.BaseController;
-import org.dromara.survey.operation.controller.web.vo.SurveyTicketVo;
-import org.dromara.survey.operation.controller.web.vo.TicketActionVo;
-import org.dromara.survey.operation.controller.web.vo.TicketCandidateVo;
-import org.dromara.survey.operation.controller.web.vo.TicketCreateResultVo;
-import org.dromara.survey.operation.controller.web.vo.TicketDetailVo;
+import org.dromara.survey.operation.domain.vo.*;
+import org.dromara.survey.operation.domain.vo.TicketCreateResultVo;
 import org.dromara.survey.operation.service.ISurveyTicketService;
-import org.dromara.survey.operation.service.dto.SurveyTicketDto;
-import org.dromara.survey.operation.service.dto.TicketActionDto;
-import org.dromara.survey.operation.service.dto.TicketCandidateDto;
-import org.dromara.survey.operation.service.dto.TicketCreateDto;
-import org.dromara.survey.operation.service.dto.TicketDetailDto;
+import org.dromara.survey.operation.domain.dto.SurveyTicketDto;
+import org.dromara.survey.operation.domain.dto.TicketActionDto;
+import org.dromara.survey.operation.domain.dto.TicketCandidateDto;
+import org.dromara.survey.operation.domain.dto.TicketCreateDto;
+import org.dromara.survey.operation.domain.dto.TicketDetailDto;
 import org.dromara.survey.support.crud.VoConverter;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -71,8 +68,8 @@ public class SurveyTicketController extends BaseController {
         TicketDetailDto detail = ticketService.detail(id);
         TicketDetailVo vo = new TicketDetailVo();
         vo.setTicket(VoConverter.toVo(detail.getTicket(), SurveyTicketVo.class));
-        vo.setFlows(VoConverter.toVoList(detail.getFlows(), org.dromara.survey.operation.controller.web.vo.SurveyTicketFlowVo.class));
-        vo.setSources(VoConverter.toVoList(detail.getSources(), org.dromara.survey.operation.controller.web.vo.SurveyTicketSourceVo.class));
+        vo.setFlows(VoConverter.toVoList(detail.getFlows(), SurveyTicketFlowVo.class));
+        vo.setSources(VoConverter.toVoList(detail.getSources(), SurveyTicketSourceVo.class));
         return R.ok(vo);
     }
 

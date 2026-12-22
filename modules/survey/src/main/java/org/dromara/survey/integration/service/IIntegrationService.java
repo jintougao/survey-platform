@@ -2,10 +2,10 @@ package org.dromara.survey.integration.service;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import org.dromara.common.mybatis.core.page.PageQuery;
-import org.dromara.survey.integration.service.dto.SurveyEventRuleDto;
-import org.dromara.survey.integration.service.dto.SurveyOpenAppDto;
-import org.dromara.survey.integration.service.dto.SurveyWebhookConfigDto;
-import org.dromara.survey.integration.service.dto.SurveyWebhookLogDto;
+import org.dromara.survey.integration.domain.dto.SurveyEventRuleDto;
+import org.dromara.survey.integration.domain.dto.SurveyOpenAppDto;
+import org.dromara.survey.integration.domain.dto.SurveyWebhookConfigDto;
+import org.dromara.survey.integration.domain.dto.SurveyWebhookLogDto;
 
 import java.util.List;
 import java.util.Map;

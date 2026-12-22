@@ -1,14 +1,12 @@
 package org.dromara.survey.analysis.service.impl;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import lombok.RequiredArgsConstructor;
 import org.dromara.common.core.exception.ServiceException;
-import org.dromara.common.core.utils.MapstructUtils;
 import org.dromara.common.core.utils.StringUtils;
 import org.dromara.survey.analysis.domain.SurveyMetric;
 import org.dromara.survey.analysis.mapper.SurveyMetricMapper;
 import org.dromara.survey.analysis.service.ISurveyMetricService;
-import org.dromara.survey.analysis.service.dto.SurveyMetricDto;
+import org.dromara.survey.analysis.domain.dto.SurveyMetricDto;
 import org.dromara.survey.collect.domain.SurveyAnswer;
 import org.dromara.survey.collect.mapper.SurveyAnswerMapper;
 import org.dromara.survey.support.crud.AbstractCrudService;

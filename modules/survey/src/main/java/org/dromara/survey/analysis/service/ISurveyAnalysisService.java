@@ -1,10 +1,10 @@
 package org.dromara.survey.analysis.service;
 
-import org.dromara.survey.analysis.service.dto.DeptCompareDto;
-import org.dromara.survey.analysis.service.dto.MultiDimOverviewDto;
-import org.dromara.survey.analysis.service.dto.MultiDimQueryDto;
-import org.dromara.survey.analysis.service.dto.SurveyAiAnalysisDto;
-import org.dromara.survey.analysis.service.dto.SurveyTrendDto;
+import org.dromara.survey.analysis.domain.dto.DeptCompareDto;
+import org.dromara.survey.analysis.domain.dto.MultiDimOverviewDto;
+import org.dromara.survey.analysis.domain.dto.MultiDimQueryDto;
+import org.dromara.survey.analysis.domain.dto.SurveyAiAnalysisDto;
+import org.dromara.survey.analysis.domain.dto.SurveyTrendDto;
 
 import java.util.List;
 import java.util.Map;

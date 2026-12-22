@@ -2,9 +2,9 @@ package org.dromara.survey.operation.service;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import org.dromara.common.mybatis.core.page.PageQuery;
-import org.dromara.survey.operation.service.dto.PraiseExtractDto;
-import org.dromara.survey.operation.service.dto.PraiseStatsDto;
-import org.dromara.survey.operation.service.dto.SurveyPraiseDto;
+import org.dromara.survey.operation.domain.dto.PraiseExtractDto;
+import org.dromara.survey.operation.domain.dto.PraiseStatsDto;
+import org.dromara.survey.operation.domain.dto.SurveyPraiseDto;
 
 import java.util.List;
 

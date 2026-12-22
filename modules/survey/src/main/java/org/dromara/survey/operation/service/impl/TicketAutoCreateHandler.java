@@ -9,7 +9,7 @@ import org.dromara.survey.collect.mapper.SurveyAnswerMapper;
 import org.dromara.survey.operation.domain.SurveyTicketTriggerRule;
 import org.dromara.survey.operation.mapper.SurveyTicketTriggerRuleMapper;
 import org.dromara.survey.operation.service.ISurveyTicketService;
-import org.dromara.survey.operation.service.dto.TicketCreateDto;
+import org.dromara.survey.operation.domain.dto.TicketCreateDto;
 import org.dromara.survey.survey.domain.SurveyInfo;
 import org.dromara.survey.survey.mapper.SurveyInfoMapper;
 import org.dromara.survey.support.utils.JsonSupport;

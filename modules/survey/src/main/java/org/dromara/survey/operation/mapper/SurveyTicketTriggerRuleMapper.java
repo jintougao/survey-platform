@@ -2,7 +2,7 @@ package org.dromara.survey.operation.mapper;
 
 import org.dromara.common.mybatis.core.mapper.BaseMapperPlus;
 import org.dromara.survey.operation.domain.SurveyTicketTriggerRule;
-import org.dromara.survey.operation.service.dto.SurveyTicketTriggerRuleDto;
+import org.dromara.survey.operation.domain.dto.SurveyTicketTriggerRuleDto;
 
 /**
  * survey_ticket_trigger_rule Mapper

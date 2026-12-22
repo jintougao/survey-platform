@@ -2,7 +2,7 @@ package org.dromara.survey.integration.mapper;
 
 import org.dromara.common.mybatis.core.mapper.BaseMapperPlus;
 import org.dromara.survey.integration.domain.SurveyEventRule;
-import org.dromara.survey.integration.service.dto.SurveyEventRuleDto;
+import org.dromara.survey.integration.domain.dto.SurveyEventRuleDto;
 
 /**
  * survey_event_rule Mapper

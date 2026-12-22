@@ -1,0 +1,26 @@
+package org.dromara.survey.analysis.domain.dto;
+
+import io.github.linpeilie.annotations.AutoMapper;
+import lombok.Data;
+import java.io.Serial;
+import java.io.Serializable;
+import org.dromara.survey.analysis.domain.SurveyDashboardComponent;
+
+/**
+ * survey_dashboard_component DTO
+ */
+@Data
+@AutoMapper(target = SurveyDashboardComponent.class)
+public class SurveyDashboardComponentDto implements Serializable {
+    @Serial
+    private static final long serialVersionUID = 1L;
+    private Long id;
+    private Long dashboardId;
+    private Integer componentType;
+    private String title;
+    private String layoutJson;
+    private Integer dataSourceType;
+    private String dataBinding;
+    private Integer sortOrder;
+    private Integer status;
+}

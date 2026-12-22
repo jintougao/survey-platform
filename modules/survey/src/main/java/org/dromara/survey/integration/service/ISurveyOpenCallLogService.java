@@ -2,9 +2,7 @@ package org.dromara.survey.integration.service;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import org.dromara.common.mybatis.core.page.PageQuery;
-import org.dromara.survey.integration.service.dto.SurveyOpenCallLogDto;
-
-import java.util.List;
+import org.dromara.survey.integration.domain.dto.SurveyOpenCallLogDto;
 
 /**
  * 开放平台调用日志 服务

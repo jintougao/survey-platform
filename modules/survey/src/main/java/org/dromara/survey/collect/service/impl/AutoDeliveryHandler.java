@@ -11,7 +11,7 @@ import org.dromara.common.json.utils.JsonUtils;
 import org.dromara.survey.collect.domain.SurveyDelivery;
 import org.dromara.survey.collect.mapper.SurveyDeliveryMapper;
 import org.dromara.survey.collect.service.ISurveyDeliveryService;
-import org.dromara.survey.collect.service.dto.SurveyDeliveryDto;
+import org.dromara.survey.collect.domain.dto.SurveyDeliveryDto;
 import org.dromara.survey.integration.service.IIntegrationService;
 import org.dromara.survey.support.utils.JsonSupport;
 import org.dromara.survey.survey.domain.SurveyVersion;

@@ -4,7 +4,7 @@
 
 ## 项目简介
 
-本仓库是**医院满意度调查管理平台**的后端工程，基于 [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus) 5.x 模块化单体架构搭建（`admin` 启动器 + `common/*` 通用组件 + `modules/*` 业务模块）。
+本仓库是**医院满意度调查管理平台**的后端工程，基于 [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus) 5.x 模块化单体架构搭建（`server` 启动器 + `common/*` 通用组件 + `modules/*` 业务模块）。
 
 系统面向医院满意度调查场景：管理员通过设计器创建题目、模板与问卷版本，经两级审批后投放至多渠道（H5 链接/二维码、微信公众号、短信、企业微信、支付宝、网页嵌入/系统对接），患者在端内作答回收，数据经多维分析与 AI 洞察后按需生成整改工单并跟踪闭环，辅以表扬管理与复测验证，形成完整的管理闭环。
 
@@ -55,7 +55,7 @@
 
 ```
 survey-platform
-├── admin                        # 唯一启动器（Spring Boot 入口 + application*.yml 配置）
+├── server                       # 唯一启动器（Spring Boot 入口 + application*.yml 配置）
 ├── common                       # 通用组件：common-bom / core / mybatis / cache / satoken / security /
 │                                #   web / log / excel / oss / sms / social / tenant / doc / sse / ...
 ├── modules
@@ -70,7 +70,7 @@ survey-platform
 └── LICENSE                      # MIT
 ```
 
-> 说明：`modules/question-engine` 与 `modules/survey` 为设计文档给出的目标模块结构，具体设计与实施任务见 `docs/`；当前仓库已包含底座 `admin`、`common/*` 与 `modules/system`。
+> 说明：`modules/question-engine` 与 `modules/survey` 为设计文档给出的目标模块结构，具体设计与实施任务见 `docs/`；当前仓库已包含底座 `server`、`common/*` 与 `modules/system`。
 
 ## 设计文档
 
@@ -89,9 +89,9 @@ survey-platform
 
 ### 配置说明
 
-- `admin/src/main/resources/application.yml`：通用配置（默认端口 `8090`，`context-path: /survey`，验证码、日志、上传大小等）
-- `admin/src/main/resources/application-dev.yml` / `application-prod.yml`：数据源、短信、对象存储、SSO 等环境相关配置
-- Maven profile：`local` / `dev`（默认）/ `prod`，通过 `-Plocal` / `-Pprod` 切换
+- `server/src/main/resources/application.yml`：通用配置（默认端口 `8091`，`context-path: /survey`，验证码、日志、上传大小等）
+- `server/src/main/resources/application-dev.yml` / `application-prod.yml`：数据源、短信、对象存储、SSO 等环境相关配置
+- 运行环境：默认激活 `dev`，可通过环境变量 `SPRING_PROFILES_ACTIVE=prod` 或启动参数 `--spring.profiles.active=prod` 切换（`local` / `dev` / `prod`）
 
 ### 初始化与启动
 
@@ -105,10 +105,10 @@ survey-platform
 mvn clean package -DskipTests
 
 # 4）启动（或在 IDE 直接运行 org.dromara.SurveyPlatformApplication）
-java -jar admin/target/admin.jar
+java -jar server/target/server.jar
 ```
 
-- 服务地址：`http://localhost:8090/survey`
+- 服务地址：`http://localhost:8091/survey`
 - 接口文档：已启用 springdoc（`springdoc.api-docs.enabled=true`）
 - 其他运行方式：`script/docker/` 提供 docker-compose 编排（MySQL/Nginx/MinIO 等）；`.run/` 提供 IDEA 运行配置
 

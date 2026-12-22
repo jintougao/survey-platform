@@ -2,7 +2,7 @@ package org.dromara.survey.analysis.mapper;
 
 import org.dromara.common.mybatis.core.mapper.BaseMapperPlus;
 import org.dromara.survey.analysis.domain.SurveyImportBatch;
-import org.dromara.survey.analysis.service.dto.SurveyImportBatchDto;
+import org.dromara.survey.analysis.domain.dto.SurveyImportBatchDto;
 
 /**
  * survey_import_batch Mapper

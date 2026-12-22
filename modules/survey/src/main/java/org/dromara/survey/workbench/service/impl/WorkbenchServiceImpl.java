@@ -4,7 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import lombok.RequiredArgsConstructor;
 import org.dromara.survey.analysis.service.ISurveyAnalysisService;
-import org.dromara.survey.analysis.service.dto.MultiDimQueryDto;
+import org.dromara.survey.analysis.domain.dto.MultiDimQueryDto;
 import org.dromara.survey.collect.domain.SurveyDelivery;
 import org.dromara.survey.collect.mapper.SurveyDeliveryMapper;
 import org.dromara.survey.operation.domain.SurveyTicket;

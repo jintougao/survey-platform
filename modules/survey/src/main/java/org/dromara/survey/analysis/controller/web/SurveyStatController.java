@@ -5,7 +5,7 @@ import lombok.RequiredArgsConstructor;
 import org.dromara.common.core.domain.R;
 import org.dromara.common.web.core.BaseController;
 import org.dromara.survey.analysis.service.ISurveyStatService;
-import org.dromara.survey.analysis.service.dto.SurveyStatDto;
+import org.dromara.survey.analysis.domain.dto.SurveyStatDto;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;

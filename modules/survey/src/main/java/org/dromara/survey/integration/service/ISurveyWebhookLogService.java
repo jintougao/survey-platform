@@ -2,9 +2,7 @@ package org.dromara.survey.integration.service;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import org.dromara.common.mybatis.core.page.PageQuery;
-import org.dromara.survey.integration.service.dto.SurveyWebhookLogDto;
-
-import java.util.List;
+import org.dromara.survey.integration.domain.dto.SurveyWebhookLogDto;
 
 /**
  * Webhook 推送日志 服务

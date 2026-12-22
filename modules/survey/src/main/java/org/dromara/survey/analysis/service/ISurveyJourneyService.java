@@ -2,7 +2,7 @@ package org.dromara.survey.analysis.service;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import org.dromara.common.mybatis.core.page.PageQuery;
-import org.dromara.survey.analysis.service.dto.SurveyJourneyDto;
+import org.dromara.survey.analysis.domain.dto.SurveyJourneyDto;
 
 import java.util.List;
 

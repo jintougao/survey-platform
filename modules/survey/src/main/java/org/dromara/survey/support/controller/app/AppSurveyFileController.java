@@ -6,7 +6,7 @@ import org.dromara.common.core.exception.ServiceException;
 import org.dromara.common.core.utils.ServletUtils;
 import org.dromara.common.web.core.BaseController;
 import org.dromara.survey.support.service.IFileService;
-import org.dromara.survey.support.service.dto.SurveyFileDto;
+import org.dromara.survey.support.domain.dto.SurveyFileDto;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;

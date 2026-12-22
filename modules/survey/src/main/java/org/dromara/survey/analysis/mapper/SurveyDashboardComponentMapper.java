@@ -2,7 +2,7 @@ package org.dromara.survey.analysis.mapper;
 
 import org.dromara.common.mybatis.core.mapper.BaseMapperPlus;
 import org.dromara.survey.analysis.domain.SurveyDashboardComponent;
-import org.dromara.survey.analysis.service.dto.SurveyDashboardComponentDto;
+import org.dromara.survey.analysis.domain.dto.SurveyDashboardComponentDto;
 
 /**
  * survey_dashboard_component Mapper

@@ -102,7 +102,23 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
             lqw.like(StringUtils.isNotBlank(query.getIssueTag()), SurveyTicket::getIssueTag, query.getIssueTag());
             lqw.eq(query.getSourceCount() != null, SurveyTicket::getSourceCount, query.getSourceCount());
             lqw.eq(query.getParentTicketId() != null, SurveyTicket::getParentTicketId, query.getParentTicketId());
-            lqw.eq(query.getOverdueFlag() != null, SurveyTicket::getOverdueFlag, query.getOverdueFlag());
+            if (query.getOverdueFlag() != null) {
+                Date now = new Date();
+                if (Integer.valueOf(1).equals(query.getOverdueFlag())) {
+                    lqw.and(w -> w.nested(n -> n.isNotNull(SurveyTicket::getDueDate)
+                            .lt(SurveyTicket::getDueDate, now)
+                            .notIn(SurveyTicket::getStatus, List.of(4, 9)))
+                        .or(o -> o.in(SurveyTicket::getStatus, List.of(4, 9))
+                            .eq(SurveyTicket::getOverdueFlag, 1)));
+                } else {
+                    lqw.and(w -> w.nested(n -> n.notIn(SurveyTicket::getStatus, List.of(4, 9))
+                            .and(d -> d.isNull(SurveyTicket::getDueDate)
+                                .or().ge(SurveyTicket::getDueDate, now)))
+                        .or(o -> o.in(SurveyTicket::getStatus, List.of(4, 9))
+                            .and(f -> f.isNull(SurveyTicket::getOverdueFlag)
+                                .or().ne(SurveyTicket::getOverdueFlag, 1))));
+                }
+            }
             lqw.eq(query.getEscalatedFlag() != null, SurveyTicket::getEscalatedFlag, query.getEscalatedFlag());
             lqw.eq(query.getEscalateTime() != null, SurveyTicket::getEscalateTime, query.getEscalateTime());
             lqw.eq(query.getRecheckFlag() != null, SurveyTicket::getRecheckFlag, query.getRecheckFlag());
@@ -580,8 +596,9 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
      */
     private SurveyTicketDto toDto(SurveyTicket entity) {
         SurveyTicketDto dto = MapstructUtils.convert(entity, SurveyTicketDto.class);
-        if (dto != null && entity.getDueDate() != null && !Integer.valueOf(4).equals(entity.getStatus())
-            && entity.getOverdueFlag() == null) {
+        if (dto != null && entity.getDueDate() != null
+            && !Integer.valueOf(4).equals(entity.getStatus())
+            && !Integer.valueOf(9).equals(entity.getStatus())) {
             dto.setOverdueFlag(new Date().after(entity.getDueDate()) ? 1 : 0);
         }
         return dto;

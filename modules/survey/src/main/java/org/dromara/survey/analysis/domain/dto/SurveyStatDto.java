@@ -15,12 +15,20 @@ import java.util.List;
 public class SurveyStatDto implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
+    /** 问卷ID */
     private Long surveyId;
+    /** 版本ID */
     private Long versionId;
+    /** 版本号 */
     private Integer versionNo;
+    /** 累计答卷数 */
     private Long totalCount;
+    /** 有效答卷数 */
     private Long validCount;
+    /** 平均满意度评分 */
     private BigDecimal avgSatisfaction;
+    /** 平均作答时长（秒） */
     private BigDecimal avgDurationSeconds;
+    /** 题目统计列表（按题型汇总） */
     private List<QuestionStatVo> questions;
 }

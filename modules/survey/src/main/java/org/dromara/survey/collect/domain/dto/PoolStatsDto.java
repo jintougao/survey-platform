@@ -12,8 +12,12 @@ import java.io.Serializable;
 public class PoolStatsDto implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
+    /** 问卷ID */
     private Long surveyId;
+    /** 匿名池答卷数 */
     private Long anonymousCount;
+    /** 实名池答卷数 */
     private Long realNameCount;
+    /** 答卷总数 */
     private Long totalCount;
 }

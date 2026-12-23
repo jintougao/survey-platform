@@ -14,17 +14,22 @@ import org.dromara.survey.support.domain.SurveyBaseEntity;
 @TableName("survey_approval_flow")
 public class SurveyApprovalFlow extends SurveyBaseEntity {
 
+    /** 主键ID */
     @TableId("id")
     private Long id;
     /** 适用科室id（为空=全院默认） */
     private Long deptId;
+    /** 适用科室名称 */
     private String deptName;
     /** 1 角色（默认 dept_leader） 2 指定用户 */
     private Integer level1ApproverType;
     /** 角色 key 或用户 id 列表（JSON） */
     private String level1ApproverValue;
+    /** 1 角色（默认 hospital_admin） 2 指定用户 */
     private Integer level2ApproverType;
+    /** 同上 */
     private String level2ApproverValue;
+    /** 审批时限（小时） */
     private Integer timeoutHours;
     /** 超时提醒：1 开启 0 关闭 */
     private Integer remindFlag;

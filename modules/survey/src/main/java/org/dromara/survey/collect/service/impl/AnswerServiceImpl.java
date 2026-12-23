@@ -256,8 +256,10 @@ public class AnswerServiceImpl implements IAnswerService {
     public List<SurveyTextDto> texts(Long surveyId, Integer lang) {
         SurveyInfo survey = requirePublishedSurvey(surveyId);
         SurveyVersion version = requireActiveVersion(survey);
-        int targetLang = lang != null ? lang : (version.getDefaultLang() == null ? 0 : version.getDefaultLang());
-        List<Integer> supported = version.getSupportLangs() == null ? List.of(targetLang) : version.getSupportLangs();
+        int defaultLang = version.getDefaultLang() == null ? 0 : version.getDefaultLang();
+        int targetLang = lang != null ? lang : defaultLang;
+        List<Integer> supported = version.getSupportLangs() == null || version.getSupportLangs().isEmpty()
+            ? List.of(defaultLang) : version.getSupportLangs();
         if (!supported.contains(targetLang)) {
             throw new ServiceException("不支持的语言码: " + targetLang);
         }
@@ -521,13 +523,36 @@ public class AnswerServiceImpl implements IAnswerService {
                 existing.setSubmitLang(submitLang);
                 existing.setValidFlag(validFlag);
                 existing.setInvalidReason(invalidReason);
-                answerMapper.updateById(existing);
+                answerMapper.update(null, Wrappers.<SurveyAnswer>lambdaUpdate()
+                    .eq(SurveyAnswer::getId, existing.getId())
+                    .set(SurveyAnswer::getRevision, existing.getRevision())
+                    .set(SurveyAnswer::getSubmitTime, existing.getSubmitTime())
+                    .set(SurveyAnswer::getDurationSeconds, existing.getDurationSeconds())
+                    .set(SurveyAnswer::getRatingCount, existing.getRatingCount())
+                    .set(SurveyAnswer::getUserScore, existing.getUserScore())
+                    .set(SurveyAnswer::getFullScore, existing.getFullScore())
+                    .set(SurveyAnswer::getScoreRate, existing.getScoreRate())
+                    .set(SurveyAnswer::getSatisfactionScore, existing.getSatisfactionScore())
+                    .set(SurveyAnswer::getLogicPathJson, existing.getLogicPathJson())
+                    .set(SurveyAnswer::getClientIp, existing.getClientIp())
+                    .set(SurveyAnswer::getVisitDeptId, existing.getVisitDeptId())
+                    .set(SurveyAnswer::getVisitDeptName, existing.getVisitDeptName())
+                    .set(SurveyAnswer::getVisitType, existing.getVisitType())
+                    .set(SurveyAnswer::getBizKey, existing.getBizKey())
+                    .set(SurveyAnswer::getBizSerial, existing.getBizSerial())
+                    .set(SurveyAnswer::getBatchNo, existing.getBatchNo())
+                    .set(SurveyAnswer::getSubmitLang, existing.getSubmitLang())
+                    .set(SurveyAnswer::getValidFlag, existing.getValidFlag())
+                    .set(SurveyAnswer::getInvalidReason, existing.getInvalidReason()));
                 detailMapper.delete(Wrappers.<SurveyAnswerDetail>lambdaQuery()
                     .eq(SurveyAnswerDetail::getAnswerId, existing.getId()));
                 for (SurveyAnswerDetail detail : details) {
                     detail.setId(null);
                     detail.setAnswerId(existing.getId());
                     detailMapper.insert(detail);
+                }
+                if (!pendingFileIds.isEmpty()) {
+                    fileService.bindFiles(existing.getId(), pendingFileIds);
                 }
                 deleteDraftInternal(surveyId, version.getId(), userId, anonKey, anonymous);
                 // 修改答案（answer_mode=2）不重复计入投放回收量，但同样触发提交后事件

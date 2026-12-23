@@ -15,6 +15,8 @@ public enum QuestionEnableEnum {
     DISABLED(1, "停用"),
     DELETED(9, "已删除");
 
+    /** 编码 */
     private final Integer code;
+    /** 中文名称 */
     private final String label;
 }

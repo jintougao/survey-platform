@@ -101,24 +101,29 @@ public class TicketAutoCreateHandler {
     }
 
     /**
-     * 判断满意度是否达到低分阈值：5 分制取 condition.lowScore（默认 2），
-     * 0–100 制取默认 60（亦支持 condition.lowScore100 覆盖）。
+     * 判断满意度是否达到低分阈值：答卷 satisfactionScore 统一为 0–100 刻度；
+     * 规则 condition.lowScore100 直接作为 0–100 阈值；condition.lowScore 为 5 分制阈值，按比例换算（×20）；
+     * 两者皆无时取默认 60。
      */
     private boolean meetsLowScore(BigDecimal score, String conditionJson) {
+        if (score == null) {
+            return false;
+        }
         JsonNode condition;
         try {
             condition = JsonSupport.parse(conditionJson);
         } catch (Exception e) {
             condition = null;
         }
-        if (score.compareTo(BigDecimal.valueOf(5)) <= 0) {
-            double lowScore = condition != null && condition.hasNonNull("lowScore")
-                ? condition.get("lowScore").asDouble() : 2d;
-            return score.doubleValue() <= lowScore;
+        double threshold100;
+        if (condition != null && condition.hasNonNull("lowScore100")) {
+            threshold100 = condition.get("lowScore100").asDouble();
+        } else if (condition != null && condition.hasNonNull("lowScore")) {
+            threshold100 = condition.get("lowScore").asDouble() * 20d;
+        } else {
+            threshold100 = DEFAULT_LOW_SCORE_100;
         }
-        double threshold = condition != null && condition.hasNonNull("lowScore100")
-            ? condition.get("lowScore100").asDouble() : DEFAULT_LOW_SCORE_100;
-        return score.doubleValue() <= threshold;
+        return score.doubleValue() <= threshold100;
     }
 
     /**

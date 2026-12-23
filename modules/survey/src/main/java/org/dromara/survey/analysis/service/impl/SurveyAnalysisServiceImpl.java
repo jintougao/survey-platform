@@ -79,8 +79,7 @@ public class SurveyAnalysisServiceImpl implements ISurveyAnalysisService {
         dto.setAvgDurationSeconds(durationCount == 0 ? null
             : BigDecimal.valueOf(durationSum).divide(BigDecimal.valueOf(durationCount), 2, RoundingMode.HALF_UP));
         dto.setPendingTicketCount(ticketMapper.selectCount(Wrappers.<SurveyTicket>lambdaQuery()
-            .ne(SurveyTicket::getStatus, 3)
-            .ne(SurveyTicket::getStatus, 9)));
+            .notIn(SurveyTicket::getStatus, List.of(4, 9))));
         dto.setSurveyCount(answers.stream().map(SurveyAnswer::getSurveyId).distinct().count());
         return dto;
     }

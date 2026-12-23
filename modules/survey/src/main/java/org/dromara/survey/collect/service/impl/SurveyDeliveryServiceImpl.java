@@ -349,21 +349,7 @@ public class SurveyDeliveryServiceImpl implements ISurveyDeliveryService {
     /** 二维码 PNG 字节 */
     @Override
     public byte[] qrcode(Long id) {
-        SurveyLink link = linkMapper.selectOne(Wrappers.<SurveyLink>lambdaQuery()
-            .eq(SurveyLink::getDeliveryId, id)
-            .eq(SurveyLink::getStatus, 0)
-            .orderByDesc(SurveyLink::getId)
-            .last("limit 1"));
-        if (link == null) {
-            link = new SurveyLink();
-            SurveyDelivery delivery = requireDelivery(id);
-            link.setLinkNo("DL-" + id);
-            link.setSurveyId(delivery.getSurveyId());
-            link.setVersionId(delivery.getVersionId());
-            link.setDeliveryId(id);
-            link.setToken("preview");
-            link.setSign("");
-        }
+        SurveyLink link = resolveOrCreateActiveLink(id);
         String url = toLinkResult(link).getUrl();
         try {
             Class<?> qrClass = Class.forName("cn.hutool.extra.qrcode.QrCodeUtil");
@@ -379,9 +365,9 @@ public class SurveyDeliveryServiceImpl implements ISurveyDeliveryService {
     /** 嵌入代码片段 */
     @Override
     public String embedCode(Long id, String form, Integer height) {
-        SurveyDelivery delivery = requireDelivery(id);
+        SurveyLink link = resolveOrCreateActiveLink(id);
         int h = height == null || height < 200 ? 640 : height;
-        String linkNo = "DL-" + delivery.getId();
+        String linkNo = link.getLinkNo();
         String url = baseUrl + "/app/survey/entry/" + linkNo;
         String f = form == null ? "iframe" : form.toLowerCase();
         return switch (f) {
@@ -391,6 +377,40 @@ public class SurveyDeliveryServiceImpl implements ISurveyDeliveryService {
             default -> "<iframe src=\"" + url + "\" width=\"100%\" height=\"" + h
                 + "\" frameborder=\"0\" allowfullscreen></iframe>";
         };
+    }
+
+    /**
+     * 取投放任务当前有效链接；不存在时生成并落库一条（供二维码与嵌入代码使用）
+     */
+    private SurveyLink resolveOrCreateActiveLink(Long deliveryId) {
+        SurveyLink link = linkMapper.selectOne(Wrappers.<SurveyLink>lambdaQuery()
+            .eq(SurveyLink::getDeliveryId, deliveryId)
+            .eq(SurveyLink::getStatus, 0)
+            .orderByDesc(SurveyLink::getId)
+            .last("limit 1"));
+        if (link != null) {
+            return link;
+        }
+        SurveyDelivery delivery = requireDelivery(deliveryId);
+        Date now = new Date();
+        SurveyLink created = new SurveyLink();
+        created.setLinkNo(generateLinkNo());
+        created.setSurveyId(delivery.getSurveyId());
+        created.setVersionId(delivery.getVersionId());
+        created.setDeliveryId(delivery.getId());
+        created.setLinkType(1);
+        created.setToken(RandomUtil.randomString(32));
+        created.setExpireTime(delivery.getEndTime() != null ? delivery.getEndTime()
+            : new Date(now.getTime() + 30L * 86_400_000L));
+        created.setChannelCode(firstChannel(delivery.getChannelCodes()));
+        created.setStatus(0);
+        created.setCreator(LoginHelper.getUserId());
+        created.setUpdater(LoginHelper.getUserId());
+        created.setCreateTime(now);
+        created.setUpdateTime(now);
+        created.setSign(hmac(created.getLinkNo() + "." + created.getToken()));
+        linkMapper.insert(created);
+        return created;
     }
 
     /** 触达日志分页 */

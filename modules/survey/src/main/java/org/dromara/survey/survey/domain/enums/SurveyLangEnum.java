@@ -20,7 +20,9 @@ public enum SurveyLangEnum {
     KO(3, "韩文"),
     JA(4, "日文");
 
+    /** 编码 */
     private final Integer code;
+    /** 中文名称 */
     private final String label;
 
     /**

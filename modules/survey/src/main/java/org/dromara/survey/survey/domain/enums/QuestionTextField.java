@@ -20,7 +20,9 @@ public enum QuestionTextField {
     LABEL("label", "选项文案"),
     SCHEMA_LABEL("schema_label", "题型契约内文案");
 
+    /** 编码 */
     private final String code;
+    /** 中文名称 */
     private final String label;
 
     /**

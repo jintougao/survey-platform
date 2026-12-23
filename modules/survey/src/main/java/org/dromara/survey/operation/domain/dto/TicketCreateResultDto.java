@@ -13,7 +13,10 @@ import java.io.Serializable;
 public class TicketCreateResultDto implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
+    /** 工单ID */
     private Long ticketId;
+    /** 是否命中已有工单（true 表示复用/合并） */
     private Boolean existing;
+    /** 是否已闭环 */
     private Boolean closed;
 }

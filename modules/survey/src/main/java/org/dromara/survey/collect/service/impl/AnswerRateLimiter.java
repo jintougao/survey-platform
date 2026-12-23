@@ -40,7 +40,19 @@ public class AnswerRateLimiter {
         long windowStart = now - (now % windowMs);
         String key = dimension + ":" + windowStart;
         if (counters.size() > 20_000) {
-            counters.keySet().removeIf(k -> !k.endsWith(":" + windowStart));
+            // 清理所有已过期窗口的计数桶（最长窗口为 1 小时；桶起始时间早于 1 小时前的不会再被命中）
+            long expireBefore = now - 3_600_000L;
+            counters.keySet().removeIf(k -> {
+                int idx = k.lastIndexOf(':');
+                if (idx < 0) {
+                    return true;
+                }
+                try {
+                    return Long.parseLong(k.substring(idx + 1)) < expireBefore;
+                } catch (NumberFormatException e) {
+                    return true;
+                }
+            });
         }
         int count = counters.computeIfAbsent(key, k -> new AtomicInteger()).incrementAndGet();
         if (count > limit) {

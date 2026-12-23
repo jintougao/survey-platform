@@ -10,5 +10,6 @@ import java.util.List;
 public class WebhookTestDto implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
+    /** 测试工单ID列表 */
     private List<Long> ticketIds;
 }

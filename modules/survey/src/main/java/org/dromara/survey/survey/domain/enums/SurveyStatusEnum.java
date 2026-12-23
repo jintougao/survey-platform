@@ -19,7 +19,9 @@ public enum SurveyStatusEnum {
     OFFLINE(3, "已下线"),
     DELETED(9, "已删除");
 
+    /** 编码 */
     private final Integer code;
+    /** 中文名称 */
     private final String label;
 
     /**

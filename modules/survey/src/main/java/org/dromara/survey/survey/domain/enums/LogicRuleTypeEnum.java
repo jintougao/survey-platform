@@ -17,7 +17,9 @@ public enum LogicRuleTypeEnum {
     OPTION_RELATION(2, "选项关联"),
     QUESTION_RELATION(3, "题目关联");
 
+    /** 编码 */
     private final Integer code;
+    /** 中文名称 */
     private final String label;
 
     /**

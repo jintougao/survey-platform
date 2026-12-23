@@ -77,6 +77,7 @@ public class SurveyApprovalFlowController extends BaseController {
      */
     @SaCheckPermission("survey:flow:remove")
     @Log(title = "审批流程设置", businessType = BusinessType.DELETE)
+    @RepeatSubmit()
     @DeleteMapping("/{ids}")
     public R<Void> remove(@NotNull(message = "流程ID不能为空") @PathVariable("ids") List<Long> ids) {
         flowService.delete(ids);

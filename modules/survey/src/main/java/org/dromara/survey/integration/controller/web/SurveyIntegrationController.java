@@ -27,6 +27,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import org.dromara.common.idempotent.annotation.RepeatSubmit;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -66,8 +67,9 @@ public class SurveyIntegrationController extends BaseController {
      */
     @SaCheckPermission("survey:integration:list")
     @Log(title = "开放平台应用", businessType = BusinessType.INSERT)
+    @RepeatSubmit()
     @PostMapping("/open-app")
-    public R<Long> addApp(@RequestBody SurveyOpenAppVo reqVo) {
+    public R<Long> addApp(@Validated @RequestBody SurveyOpenAppVo reqVo) {
         return R.ok(integrationService.saveApp(VoConverter.toDto(reqVo, SurveyOpenAppDto.class)));
     }
 
@@ -76,8 +78,9 @@ public class SurveyIntegrationController extends BaseController {
      */
     @SaCheckPermission("survey:integration:edit")
     @Log(title = "开放平台应用", businessType = BusinessType.UPDATE)
+    @RepeatSubmit()
     @PutMapping("/open-app")
-    public R<Void> editApp(@RequestBody SurveyOpenAppVo reqVo) {
+    public R<Void> editApp(@Validated @RequestBody SurveyOpenAppVo reqVo) {
         integrationService.updateApp(VoConverter.toDto(reqVo, SurveyOpenAppDto.class));
         return R.ok();
     }
@@ -87,6 +90,7 @@ public class SurveyIntegrationController extends BaseController {
      */
     @SaCheckPermission("survey:integration:edit")
     @Log(title = "开放平台应用", businessType = BusinessType.DELETE)
+    @RepeatSubmit()
     @DeleteMapping("/open-app/{ids}")
     public R<Void> removeApps(@PathVariable List<Long> ids) {
         integrationService.removeApps(ids);
@@ -97,6 +101,8 @@ public class SurveyIntegrationController extends BaseController {
      * 轮换应用密钥
      */
     @SaCheckPermission("survey:integration:edit")
+    @Log(title = "集成与开放管理", businessType = BusinessType.UPDATE)
+    @RepeatSubmit()
     @PostMapping("/open-app/{id}/rotate-secret")
     public R<String> rotateSecret(@PathVariable Long id) {
         return R.ok(integrationService.rotateSecret(id));
@@ -116,8 +122,10 @@ public class SurveyIntegrationController extends BaseController {
      * 新建事件规则
      */
     @SaCheckPermission("survey:integration:edit")
+    @Log(title = "集成与开放管理", businessType = BusinessType.INSERT)
+    @RepeatSubmit()
     @PostMapping("/event-rule")
-    public R<Long> addEventRule(@RequestBody SurveyEventRuleVo reqVo) {
+    public R<Long> addEventRule(@Validated @RequestBody SurveyEventRuleVo reqVo) {
         return R.ok(integrationService.saveEventRule(VoConverter.toDto(reqVo, SurveyEventRuleDto.class)));
     }
 
@@ -125,8 +133,10 @@ public class SurveyIntegrationController extends BaseController {
      * 修改事件规则
      */
     @SaCheckPermission("survey:integration:edit")
+    @Log(title = "集成与开放管理", businessType = BusinessType.UPDATE)
+    @RepeatSubmit()
     @PutMapping("/event-rule")
-    public R<Void> editEventRule(@RequestBody SurveyEventRuleVo reqVo) {
+    public R<Void> editEventRule(@Validated @RequestBody SurveyEventRuleVo reqVo) {
         integrationService.updateEventRule(VoConverter.toDto(reqVo, SurveyEventRuleDto.class));
         return R.ok();
     }
@@ -135,6 +145,8 @@ public class SurveyIntegrationController extends BaseController {
      * 删除事件规则
      */
     @SaCheckPermission("survey:integration:edit")
+    @Log(title = "集成与开放管理", businessType = BusinessType.DELETE)
+    @RepeatSubmit()
     @DeleteMapping("/event-rule/{ids}")
     public R<Void> removeEventRules(@PathVariable List<Long> ids) {
         integrationService.removeEventRules(ids);
@@ -145,6 +157,8 @@ public class SurveyIntegrationController extends BaseController {
      * 模拟触发事件规则
      */
     @SaCheckPermission("survey:integration:test")
+    @Log(title = "集成与开放管理", businessType = BusinessType.UPDATE)
+    @RepeatSubmit()
     @PostMapping("/event-rule/{id}/simulate")
     public R<Void> simulate(@PathVariable Long id) {
         integrationService.simulateEventRule(id);
@@ -165,8 +179,10 @@ public class SurveyIntegrationController extends BaseController {
      * 保存 Webhook 配置
      */
     @SaCheckPermission("survey:integration:edit")
+    @Log(title = "集成与开放管理", businessType = BusinessType.UPDATE)
+    @RepeatSubmit()
     @PutMapping("/webhook")
-    public R<Long> saveWebhook(@RequestBody SurveyWebhookConfigVo reqVo) {
+    public R<Long> saveWebhook(@Validated @RequestBody SurveyWebhookConfigVo reqVo) {
         return R.ok(integrationService.saveWebhook(VoConverter.toDto(reqVo, SurveyWebhookConfigDto.class)));
     }
 
@@ -174,6 +190,8 @@ public class SurveyIntegrationController extends BaseController {
      * 发送 Webhook 测试事件
      */
     @SaCheckPermission("survey:integration:test")
+    @Log(title = "集成与开放管理", businessType = BusinessType.UPDATE)
+    @RepeatSubmit()
     @PostMapping("/webhook/test")
     public R<Void> testWebhook() {
         integrationService.testWebhook();
@@ -198,6 +216,8 @@ public class SurveyIntegrationController extends BaseController {
      * 保存 AI 能力配置（占位，暂不生效）
      */
     @SaCheckPermission("survey:integration:edit")
+    @Log(title = "集成与开放管理", businessType = BusinessType.UPDATE)
+    @RepeatSubmit()
     @PutMapping("/ai")
     public R<Void> saveAi(@RequestBody Map<String, Object> body) {
         return R.ok();
@@ -207,6 +227,8 @@ public class SurveyIntegrationController extends BaseController {
      * 测试 AI 能力连通性（占位）
      */
     @SaCheckPermission("survey:integration:test")
+    @Log(title = "集成与开放管理", businessType = BusinessType.UPDATE)
+    @RepeatSubmit()
     @PostMapping("/ai/test")
     public R<Map<String, Object>> testAi() {
         Map<String, Object> result = new LinkedHashMap<>();

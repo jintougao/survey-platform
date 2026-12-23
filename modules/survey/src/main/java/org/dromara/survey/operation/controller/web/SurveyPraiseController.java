@@ -25,6 +25,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import org.dromara.common.idempotent.annotation.RepeatSubmit;
 import java.util.List;
 import java.util.Map;
 
@@ -63,8 +64,9 @@ public class SurveyPraiseController extends BaseController {
      */
     @SaCheckPermission("survey:praise:add")
     @Log(title = "表扬记录", businessType = BusinessType.INSERT)
+    @RepeatSubmit()
     @PostMapping
-    public R<Long> add(@RequestBody SurveyPraiseVo reqVo) {
+    public R<Long> add(@Validated @RequestBody SurveyPraiseVo reqVo) {
         return R.ok(praiseService.save(VoConverter.toDto(reqVo, SurveyPraiseDto.class)));
     }
 
@@ -73,8 +75,9 @@ public class SurveyPraiseController extends BaseController {
      */
     @SaCheckPermission("survey:praise:edit")
     @Log(title = "表扬记录", businessType = BusinessType.UPDATE)
+    @RepeatSubmit()
     @PutMapping
-    public R<Void> edit(@RequestBody SurveyPraiseVo reqVo) {
+    public R<Void> edit(@Validated @RequestBody SurveyPraiseVo reqVo) {
         praiseService.update(VoConverter.toDto(reqVo, SurveyPraiseDto.class));
         return R.ok();
     }
@@ -84,6 +87,7 @@ public class SurveyPraiseController extends BaseController {
      */
     @SaCheckPermission("survey:praise:remove")
     @Log(title = "表扬记录", businessType = BusinessType.DELETE)
+    @RepeatSubmit()
     @DeleteMapping("/{ids}")
     public R<Void> remove(@PathVariable List<Long> ids) {
         praiseService.remove(ids);
@@ -94,6 +98,8 @@ public class SurveyPraiseController extends BaseController {
      * AI 识别表扬内容并预填字段
      */
     @SaCheckPermission("survey:praise:add")
+    @Log(title = "表扬管理", businessType = BusinessType.UPDATE)
+    @RepeatSubmit()
     @PostMapping("/ai-extract")
     public R<PraiseExtractVo> aiExtract(@RequestBody Map<String, String> body) {
         PraiseExtractDto dto = praiseService.aiExtract(body == null ? null : body.get("content"));

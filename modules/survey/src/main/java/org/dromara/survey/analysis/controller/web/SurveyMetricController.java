@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import org.dromara.common.idempotent.annotation.RepeatSubmit;
 import java.util.List;
 import java.util.Map;
 
@@ -61,8 +62,9 @@ public class SurveyMetricController extends BaseController {
      */
     @SaCheckPermission("survey:metric:add")
     @Log(title = "指标口径", businessType = BusinessType.INSERT)
+    @RepeatSubmit()
     @PostMapping
-    public R<Long> add(@RequestBody SurveyMetricVo reqVo) {
+    public R<Long> add(@Validated @RequestBody SurveyMetricVo reqVo) {
         return R.ok(metricService.save(VoConverter.toDto(reqVo, SurveyMetricDto.class)));
     }
 
@@ -71,8 +73,9 @@ public class SurveyMetricController extends BaseController {
      */
     @SaCheckPermission("survey:metric:edit")
     @Log(title = "指标口径", businessType = BusinessType.UPDATE)
+    @RepeatSubmit()
     @PutMapping
-    public R<Void> edit(@RequestBody SurveyMetricVo reqVo) {
+    public R<Void> edit(@Validated @RequestBody SurveyMetricVo reqVo) {
         metricService.update(VoConverter.toDto(reqVo, SurveyMetricDto.class));
         return R.ok();
     }
@@ -82,6 +85,7 @@ public class SurveyMetricController extends BaseController {
      */
     @SaCheckPermission("survey:metric:remove")
     @Log(title = "指标口径", businessType = BusinessType.DELETE)
+    @RepeatSubmit()
     @DeleteMapping("/{ids}")
     public R<Void> remove(@PathVariable List<Long> ids) {
         metricService.remove(ids);
@@ -92,6 +96,8 @@ public class SurveyMetricController extends BaseController {
      * 按口径重算指标当前值
      */
     @SaCheckPermission("survey:metric:edit")
+    @Log(title = "指标口径管理", businessType = BusinessType.UPDATE)
+    @RepeatSubmit()
     @PostMapping("/{id}/recalc")
     public R<Map<String, Object>> recalc(@PathVariable Long id) {
         return R.ok(metricService.recalc(id));

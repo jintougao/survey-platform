@@ -1,6 +1,5 @@
 package org.dromara.survey.integration.controller.open;
 
-import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.fasterxml.jackson.databind.JsonNode;
 import lombok.RequiredArgsConstructor;
 import org.dromara.common.core.domain.R;
@@ -13,9 +12,10 @@ import org.dromara.survey.collect.domain.dto.AnswerDetailDto;
 import org.dromara.survey.integration.service.IIntegrationService;
 import org.dromara.survey.operation.service.ISurveyTicketService;
 import org.dromara.survey.operation.domain.dto.TicketCreateDto;
-import org.dromara.survey.operation.domain.dto.TicketCreateResultDto;
-import org.dromara.survey.survey.domain.SurveyInfo;
-import org.dromara.survey.survey.mapper.SurveyInfoMapper;
+import org.dromara.survey.operation.domain.vo.TicketCreateResultVo;
+import org.dromara.survey.survey.domain.dto.SurveyDto;
+import org.dromara.survey.survey.service.ISurveyService;
+import org.dromara.survey.support.crud.VoConverter;
 import org.dromara.survey.support.utils.JsonSupport;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -39,7 +39,7 @@ import java.util.Map;
 public class OpenApiController extends BaseController {
 
     private final IIntegrationService integrationService;
-    private final SurveyInfoMapper surveyInfoMapper;
+    private final ISurveyService surveyService;
     private final IAnswerService answerService;
     private final ISurveyTicketService ticketService;
 
@@ -60,8 +60,7 @@ public class OpenApiController extends BaseController {
                                                    @RequestHeader("X-Sign") String sign) {
         auth(appKey, timestamp, nonce, sign, "", "/open/survey/list", "GET");
         List<Map<String, Object>> result = new ArrayList<>();
-        for (SurveyInfo survey : surveyInfoMapper.selectList(Wrappers.<SurveyInfo>lambdaQuery()
-            .ne(SurveyInfo::getStatus, 9).orderByDesc(SurveyInfo::getId))) {
+        for (SurveyDto survey : surveyService.listAll()) {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("surveyId", survey.getId());
             row.put("title", survey.getTitle());
@@ -98,7 +97,7 @@ public class OpenApiController extends BaseController {
      * 开放接口：创建工单（支持幂等键）
      */
     @PostMapping("/ticket/create")
-    public R<TicketCreateResultDto> createTicket(@RequestHeader("X-App-Key") String appKey,
+    public R<TicketCreateResultVo> createTicket(@RequestHeader("X-App-Key") String appKey,
                                                  @RequestHeader("X-Timestamp") String timestamp,
                                                  @RequestHeader("X-Nonce") String nonce,
                                                  @RequestHeader("X-Sign") String sign,
@@ -126,7 +125,7 @@ public class OpenApiController extends BaseController {
         Integer ticketType = intVal(node, "ticketType");
         dto.setTicketType(ticketType != null ? ticketType : intVal(node, "type"));
         dto.setIdempotencyKey(idempotencyKey);
-        return R.ok(ticketService.create(dto));
+        return R.ok(VoConverter.toVo(ticketService.create(dto), TicketCreateResultVo.class));
     }
 
     /**

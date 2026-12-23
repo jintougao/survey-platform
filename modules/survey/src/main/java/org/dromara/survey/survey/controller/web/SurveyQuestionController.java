@@ -42,7 +42,7 @@ public class SurveyQuestionController extends BaseController {
     @RepeatSubmit()
     @RequestMapping(value = "/batch", method = {RequestMethod.POST, RequestMethod.PUT})
     public R<QuestionBatchSaveResultVo> batchSaveQuestions(@NotNull(message = "版本ID不能为空") @PathVariable Long versionId,
-                                                           @RequestBody QuestionBatchSaveVo reqVo) {
+                                                           @Validated @RequestBody QuestionBatchSaveVo reqVo) {
         QuestionBatchSaveDto dto = SurveyConverter.toQuestionBatchSaveDto(reqVo);
         QuestionBatchSaveResultDto result = surveyQuestionService.batchSave(versionId, dto);
         return R.ok(SurveyConverter.toQuestionBatchSaveResultVo(result));
@@ -56,6 +56,7 @@ public class SurveyQuestionController extends BaseController {
      */
     @SaCheckPermission("survey:manage:edit")
     @Log(title = "问卷题目", businessType = BusinessType.DELETE)
+    @RepeatSubmit()
     @DeleteMapping("/{ids}")
     public R<Void> remove(@NotNull(message = "版本ID不能为空") @PathVariable Long versionId,
                           @PathVariable("ids") List<Long> ids) {

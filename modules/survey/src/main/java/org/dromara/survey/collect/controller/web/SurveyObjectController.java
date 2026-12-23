@@ -26,6 +26,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import org.dromara.common.idempotent.annotation.RepeatSubmit;
 import java.util.List;
 import java.util.Map;
 
@@ -92,6 +93,7 @@ public class SurveyObjectController extends BaseController {
      */
     @SaCheckPermission("survey:object:employee:import")
     @Log(title = "员工档案", businessType = BusinessType.IMPORT)
+    @RepeatSubmit()
     @PostMapping("/employee/import")
     public R<EmployeeImportResultVo> importEmployees(@RequestBody Map<String, String> body) {
         return R.ok(objectService.importEmployees(body == null ? null : body.get("content")));

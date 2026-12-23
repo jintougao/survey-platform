@@ -105,6 +105,7 @@ public class SurveyTemplateController extends BaseController {
      */
     @SaCheckPermission("survey:template:edit")
     @Log(title = "模板标签", businessType = BusinessType.DELETE)
+    @RepeatSubmit()
     @DeleteMapping("/tags/{ids}")
     public R<Void> removeTags(@PathVariable("ids") List<Long> ids) {
         if (ids == null || ids.isEmpty()) {
@@ -128,7 +129,7 @@ public class SurveyTemplateController extends BaseController {
      */
     @SaCheckPermission("survey:template:list")
     @GetMapping("/page")
-    public TableDataInfo<SurveyTemplateVo> page(SurveyTemplateReqVo reqVo, PageQuery pageQuery) {
+    public TableDataInfo<SurveyTemplateVo> page(@Validated SurveyTemplateReqVo reqVo, PageQuery pageQuery) {
         Page<SurveyTemplateDto> page = templateService.page(VoConverter.toDto(reqVo, SurveyTemplateDto.class), pageQuery);
         return TableDataInfo.build(page.convert(dto -> VoConverter.toVo(dto, SurveyTemplateVo.class)));
     }
@@ -152,8 +153,9 @@ public class SurveyTemplateController extends BaseController {
      */
     @SaCheckPermission("survey:template:add")
     @Log(title = "问卷模板", businessType = BusinessType.INSERT)
+    @RepeatSubmit()
     @PostMapping("")
-    public R<Long> add(@RequestBody SurveyTemplateVo reqVo) {
+    public R<Long> add(@Validated @RequestBody SurveyTemplateVo reqVo) {
         return R.ok(templateService.save(VoConverter.toDto(reqVo, SurveyTemplateDto.class)));
     }
 
@@ -162,8 +164,9 @@ public class SurveyTemplateController extends BaseController {
      */
     @SaCheckPermission("survey:template:edit")
     @Log(title = "问卷模板", businessType = BusinessType.UPDATE)
+    @RepeatSubmit()
     @PutMapping("")
-    public R<Void> edit(@RequestBody SurveyTemplateVo reqVo) {
+    public R<Void> edit(@Validated @RequestBody SurveyTemplateVo reqVo) {
         templateService.update(VoConverter.toDto(reqVo, SurveyTemplateDto.class));
         return R.ok();
     }
@@ -173,6 +176,7 @@ public class SurveyTemplateController extends BaseController {
      */
     @SaCheckPermission("survey:template:remove")
     @Log(title = "问卷模板", businessType = BusinessType.DELETE)
+    @RepeatSubmit()
     @DeleteMapping("/{ids}")
     public R<Void> remove(@PathVariable List<Long> ids) {
         templateService.remove(ids);
@@ -205,6 +209,8 @@ public class SurveyTemplateController extends BaseController {
      * 启用指定的模板版本（按模板ID定位，版本须属于该模板）
      */
     @SaCheckPermission("survey:template:enable")
+    @Log(title = "问卷模板管理", businessType = BusinessType.UPDATE)
+    @RepeatSubmit()
     @PostMapping("/{id}/versions/{versionId}/enable")
     public R<Void> enableVersion(@PathVariable Long id, @PathVariable Long versionId) {
         templateService.enableVersion(id, versionId);
@@ -215,6 +221,8 @@ public class SurveyTemplateController extends BaseController {
      * 启用问卷模板
      */
     @SaCheckPermission("survey:template:enable")
+    @Log(title = "问卷模板管理", businessType = BusinessType.UPDATE)
+    @RepeatSubmit()
     @PostMapping("/{id}/enable")
     public R<Void> enable(@PathVariable Long id) {
         templateService.enable(id);
@@ -225,6 +233,8 @@ public class SurveyTemplateController extends BaseController {
      * 停用问卷模板
      */
     @SaCheckPermission("survey:template:enable")
+    @Log(title = "问卷模板管理", businessType = BusinessType.UPDATE)
+    @RepeatSubmit()
     @PostMapping("/{id}/disable")
     public R<Void> disable(@PathVariable Long id) {
         templateService.disable(id);
@@ -244,10 +254,11 @@ public class SurveyTemplateController extends BaseController {
      */
     @SaCheckPermission("survey:template:edit")
     @Log(title = "模板版本", businessType = BusinessType.UPDATE)
+    @RepeatSubmit()
     @PutMapping("/{id}/settings")
     public R<Void> updateVersion(@PathVariable Long id,
                                  @RequestParam(required = false) Long versionId,
-                                 @RequestBody SurveyTemplateVersionVo reqVo) {
+                                 @Validated @RequestBody SurveyTemplateVersionVo reqVo) {
         templateQuestionService.updateVersionSettings(id, versionId, SurveyTemplateConverter.toVersionSettingsDto(reqVo));
         return R.ok();
     }
@@ -257,9 +268,10 @@ public class SurveyTemplateController extends BaseController {
      */
     @SaCheckPermission("survey:template:edit")
     @Log(title = "模板版本", businessType = BusinessType.INSERT)
+    @RepeatSubmit()
     @PostMapping("/{id}/versions")
     public R<Long> createVersion(@PathVariable Long id,
-                                 @RequestBody SurveyTemplateVersionCreateVo reqVo) {
+                                 @Validated @RequestBody SurveyTemplateVersionCreateVo reqVo) {
         return R.ok(templateService.createVersion(id, SurveyTemplateConverter.toCreateDto(reqVo)));
     }
 
@@ -272,7 +284,7 @@ public class SurveyTemplateController extends BaseController {
     @RequestMapping(value = "/{templateId}/questions/batch", method = {RequestMethod.POST, RequestMethod.PUT})
     public R<QuestionBatchSaveResultVo> batchSaveQuestions(@PathVariable Long templateId,
                                                            @RequestParam(required = false) Long versionId,
-                                                           @RequestBody QuestionBatchSaveVo reqVo) {
+                                                           @Validated @RequestBody QuestionBatchSaveVo reqVo) {
         QuestionBatchSaveDto dto = SurveyConverter.toQuestionBatchSaveDto(reqVo);
         QuestionBatchSaveResultDto result = templateQuestionService.batchSave(templateId, versionId, dto);
         return R.ok(SurveyConverter.toQuestionBatchSaveResultVo(result));
@@ -283,6 +295,7 @@ public class SurveyTemplateController extends BaseController {
      */
     @SaCheckPermission("survey:template:edit")
     @Log(title = "模板题目", businessType = BusinessType.DELETE)
+    @RepeatSubmit()
     @DeleteMapping("/{templateId}/questions/{questionIds}")
     public R<Void> removeQuestions(@PathVariable Long templateId,
                                    @RequestParam(required = false) Long versionId,

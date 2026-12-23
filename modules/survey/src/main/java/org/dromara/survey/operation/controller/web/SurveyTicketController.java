@@ -29,6 +29,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import org.dromara.common.idempotent.annotation.RepeatSubmit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -87,8 +88,9 @@ public class SurveyTicketController extends BaseController {
      */
     @SaCheckPermission("survey:ticket:add")
     @Log(title = "工单", businessType = BusinessType.INSERT)
+    @RepeatSubmit()
     @PostMapping
-    public R<TicketCreateResultVo> add(@RequestBody SurveyTicketVo reqVo,
+    public R<TicketCreateResultVo> add(@Validated @RequestBody SurveyTicketVo reqVo,
                                        @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
         TicketCreateDto dto = new TicketCreateDto();
         dto.setTicketType(reqVo.getTicketType());
@@ -115,8 +117,9 @@ public class SurveyTicketController extends BaseController {
      */
     @SaCheckPermission("survey:ticket:edit")
     @Log(title = "工单", businessType = BusinessType.UPDATE)
+    @RepeatSubmit()
     @PutMapping("/{id}")
-    public R<Void> edit(@PathVariable Long id, @RequestBody SurveyTicketVo reqVo) {
+    public R<Void> edit(@PathVariable Long id, @Validated @RequestBody SurveyTicketVo reqVo) {
         SurveyTicketDto dto = VoConverter.toDto(reqVo, SurveyTicketDto.class);
         dto.setId(id);
         ticketService.update(dto, null);
@@ -127,8 +130,10 @@ public class SurveyTicketController extends BaseController {
      * 开始整改
      */
     @SaCheckPermission("survey:ticket:edit")
+    @Log(title = "工单（整改/通知）", businessType = BusinessType.UPDATE)
+    @RepeatSubmit()
     @PostMapping("/{id}/start")
-    public R<Void> start(@PathVariable Long id, @RequestBody(required = false) TicketActionVo reqVo) {
+    public R<Void> start(@PathVariable Long id, @Validated @RequestBody(required = false) TicketActionVo reqVo) {
         ticketService.start(id, VoConverter.toDto(reqVo, TicketActionDto.class));
         return R.ok();
     }
@@ -137,8 +142,10 @@ public class SurveyTicketController extends BaseController {
      * 提交整改反馈
      */
     @SaCheckPermission("survey:ticket:edit")
+    @Log(title = "工单（整改/通知）", businessType = BusinessType.UPDATE)
+    @RepeatSubmit()
     @PostMapping("/{id}/submit")
-    public R<Void> submit(@PathVariable Long id, @RequestBody(required = false) TicketActionVo reqVo) {
+    public R<Void> submit(@PathVariable Long id, @Validated @RequestBody(required = false) TicketActionVo reqVo) {
         ticketService.submit(id, VoConverter.toDto(reqVo, TicketActionDto.class));
         return R.ok();
     }
@@ -147,8 +154,10 @@ public class SurveyTicketController extends BaseController {
      * 审批通过并闭环工单
      */
     @SaCheckPermission("survey:ticket:approve")
+    @Log(title = "工单（整改/通知）", businessType = BusinessType.UPDATE)
+    @RepeatSubmit()
     @PostMapping("/{id}/approve")
-    public R<Void> approve(@PathVariable Long id, @RequestBody(required = false) TicketActionVo reqVo) {
+    public R<Void> approve(@PathVariable Long id, @Validated @RequestBody(required = false) TicketActionVo reqVo) {
         ticketService.approve(id, VoConverter.toDto(reqVo, TicketActionDto.class));
         return R.ok();
     }
@@ -157,8 +166,10 @@ public class SurveyTicketController extends BaseController {
      * 驳回整改反馈
      */
     @SaCheckPermission("survey:ticket:reject")
+    @Log(title = "工单（整改/通知）", businessType = BusinessType.UPDATE)
+    @RepeatSubmit()
     @PostMapping("/{id}/reject")
-    public R<Void> reject(@PathVariable Long id, @RequestBody TicketActionVo reqVo) {
+    public R<Void> reject(@PathVariable Long id, @Validated @RequestBody TicketActionVo reqVo) {
         ticketService.reject(id, VoConverter.toDto(reqVo, TicketActionDto.class));
         return R.ok();
     }
@@ -167,6 +178,8 @@ public class SurveyTicketController extends BaseController {
      * 已阅通知工单
      */
     @SaCheckPermission("survey:ticket:read")
+    @Log(title = "工单（整改/通知）", businessType = BusinessType.UPDATE)
+    @RepeatSubmit()
     @PostMapping("/{id}/read")
     public R<Void> read(@PathVariable Long id) {
         ticketService.read(id);
@@ -177,6 +190,8 @@ public class SurveyTicketController extends BaseController {
      * 合并来源工单
      */
     @SaCheckPermission("survey:ticket:edit")
+    @Log(title = "工单（整改/通知）", businessType = BusinessType.UPDATE)
+    @RepeatSubmit()
     @PostMapping("/{id}/merge")
     public R<Void> merge(@PathVariable Long id, @RequestParam Long sourceTicketId) {
         ticketService.merge(id, sourceTicketId);
@@ -187,6 +202,8 @@ public class SurveyTicketController extends BaseController {
      * 发起复测投放
      */
     @SaCheckPermission("survey:ticket:edit")
+    @Log(title = "工单（整改/通知）", businessType = BusinessType.UPDATE)
+    @RepeatSubmit()
     @PostMapping("/{id}/recheck")
     public R<Long> recheck(@PathVariable Long id, @RequestBody Map<String, Long> body) {
         Long surveyId = body == null ? null : body.get("surveyId");
@@ -207,6 +224,8 @@ public class SurveyTicketController extends BaseController {
      * 补推工单闭环事件
      */
     @SaCheckPermission("survey:ticket:edit")
+    @Log(title = "工单（整改/通知）", businessType = BusinessType.UPDATE)
+    @RepeatSubmit()
     @PostMapping("/{id}/resend-webhook")
     public R<Void> resendWebhook(@PathVariable Long id) {
         ticketService.resendWebhook(id);

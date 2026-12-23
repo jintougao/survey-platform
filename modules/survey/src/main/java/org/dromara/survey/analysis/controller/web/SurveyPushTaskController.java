@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import org.dromara.common.idempotent.annotation.RepeatSubmit;
 import java.util.List;
 
 /**
@@ -59,8 +60,9 @@ public class SurveyPushTaskController extends BaseController {
      */
     @SaCheckPermission("survey:bi:push")
     @Log(title = "BI 定时推送任务", businessType = BusinessType.INSERT)
+    @RepeatSubmit()
     @PostMapping
-    public R<Long> add(@RequestBody SurveyPushTaskVo reqVo) {
+    public R<Long> add(@Validated @RequestBody SurveyPushTaskVo reqVo) {
         return R.ok(surveyPushTaskService.save(VoConverter.toDto(reqVo, SurveyPushTaskDto.class)));
     }
 
@@ -69,8 +71,9 @@ public class SurveyPushTaskController extends BaseController {
      */
     @SaCheckPermission("survey:bi:push")
     @Log(title = "BI 定时推送任务", businessType = BusinessType.UPDATE)
+    @RepeatSubmit()
     @PutMapping
-    public R<Void> edit(@RequestBody SurveyPushTaskVo reqVo) {
+    public R<Void> edit(@Validated @RequestBody SurveyPushTaskVo reqVo) {
         surveyPushTaskService.update(VoConverter.toDto(reqVo, SurveyPushTaskDto.class));
         return R.ok();
     }
@@ -80,6 +83,7 @@ public class SurveyPushTaskController extends BaseController {
      */
     @SaCheckPermission("survey:bi:push")
     @Log(title = "BI 定时推送任务", businessType = BusinessType.DELETE)
+    @RepeatSubmit()
     @DeleteMapping("/{ids}")
     public R<Void> remove(@PathVariable List<Long> ids) {
         surveyPushTaskService.remove(ids);

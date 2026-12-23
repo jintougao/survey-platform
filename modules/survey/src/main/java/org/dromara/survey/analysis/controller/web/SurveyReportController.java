@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import org.dromara.common.idempotent.annotation.RepeatSubmit;
 import java.util.List;
 import java.util.Map;
 
@@ -61,8 +62,9 @@ public class SurveyReportController extends BaseController {
      */
     @SaCheckPermission("survey:report:generate")
     @Log(title = "智能报告", businessType = BusinessType.INSERT)
+    @RepeatSubmit()
     @PostMapping("/generate")
-    public R<Long> generate(@RequestBody SurveyReportVo reqVo) {
+    public R<Long> generate(@Validated @RequestBody SurveyReportVo reqVo) {
         return R.ok(reportService.generate(VoConverter.toDto(reqVo, SurveyReportDto.class)));
     }
 
@@ -71,6 +73,7 @@ public class SurveyReportController extends BaseController {
      */
     @SaCheckPermission("survey:report:edit")
     @Log(title = "智能报告", businessType = BusinessType.UPDATE)
+    @RepeatSubmit()
     @PutMapping("/{id}/content")
     public R<Void> updateContent(@PathVariable Long id, @RequestBody Map<String, String> body) {
         reportService.updateContent(id, body == null ? null : body.get("content"));
@@ -91,6 +94,7 @@ public class SurveyReportController extends BaseController {
      */
     @SaCheckPermission("survey:report:remove")
     @Log(title = "智能报告", businessType = BusinessType.DELETE)
+    @RepeatSubmit()
     @DeleteMapping("/{ids}")
     public R<Void> remove(@PathVariable List<Long> ids) {
         reportService.remove(ids);

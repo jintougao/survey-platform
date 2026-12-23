@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import org.dromara.common.idempotent.annotation.RepeatSubmit;
 import java.util.List;
 
 /**
@@ -59,8 +60,9 @@ public class SurveyChannelBindController extends BaseController {
      */
     @SaCheckPermission("survey:channel:edit")
     @Log(title = "渠道承载配置", businessType = BusinessType.INSERT)
+    @RepeatSubmit()
     @PostMapping
-    public R<Long> add(@RequestBody SurveyChannelBindVo reqVo) {
+    public R<Long> add(@Validated @RequestBody SurveyChannelBindVo reqVo) {
         return R.ok(surveyChannelBindService.save(VoConverter.toDto(reqVo, SurveyChannelBindDto.class)));
     }
 
@@ -69,8 +71,9 @@ public class SurveyChannelBindController extends BaseController {
      */
     @SaCheckPermission("survey:channel:edit")
     @Log(title = "渠道承载配置", businessType = BusinessType.UPDATE)
+    @RepeatSubmit()
     @PutMapping
-    public R<Void> edit(@RequestBody SurveyChannelBindVo reqVo) {
+    public R<Void> edit(@Validated @RequestBody SurveyChannelBindVo reqVo) {
         surveyChannelBindService.update(VoConverter.toDto(reqVo, SurveyChannelBindDto.class));
         return R.ok();
     }
@@ -80,6 +83,7 @@ public class SurveyChannelBindController extends BaseController {
      */
     @SaCheckPermission("survey:channel:edit")
     @Log(title = "渠道承载配置", businessType = BusinessType.DELETE)
+    @RepeatSubmit()
     @DeleteMapping("/{ids}")
     public R<Void> remove(@PathVariable List<Long> ids) {
         surveyChannelBindService.remove(ids);

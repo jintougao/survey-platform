@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.fasterxml.jackson.databind.JsonNode;
 import lombok.RequiredArgsConstructor;
 import org.dromara.common.core.exception.ServiceException;
+import org.dromara.common.core.utils.ServletUtils;
 import org.dromara.common.core.utils.StringUtils;
 import org.dromara.common.satoken.utils.LoginHelper;
 import org.dromara.survey.engine.question.QuestionSchemaParser;
@@ -180,8 +181,19 @@ public class FileServiceImpl implements IFileService {
             throw new ServiceException("附件不存在");
         }
         boolean ok = StringUtils.isNotBlank(sign) && sign.equals(sign(fileId));
-        if (!ok && !LoginHelper.isLogin()) {
-            throw new ServiceException("无权下载该附件");
+        if (!ok) {
+            Long userId = LoginHelper.getUserId();
+            boolean uploader = userId != null && userId.equals(file.getUploaderId());
+            if (!uploader) {
+                String clientIp = ServletUtils.getClientIP();
+                String anonKey = sha256Hex(ANON_SALT + ":" + file.getSurveyId() + ":"
+                    + (clientIp == null ? "" : clientIp));
+                boolean anonUploader = file.getUploaderAnonKey() != null
+                    && file.getUploaderAnonKey().equals(anonKey);
+                if (!anonUploader) {
+                    throw new ServiceException("无权下载该附件");
+                }
+            }
         }
         File disk = new File(localDir, file.getObjectKey());
         if (!disk.exists()) {

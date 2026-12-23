@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import org.dromara.common.idempotent.annotation.RepeatSubmit;
 import java.util.List;
 
 /**
@@ -59,8 +60,9 @@ public class SurveyContactFieldController extends BaseController {
      */
     @SaCheckPermission("survey:object:field:edit")
     @Log(title = "联系人自定义字段", businessType = BusinessType.INSERT)
+    @RepeatSubmit()
     @PostMapping
-    public R<Long> add(@RequestBody SurveyContactFieldVo reqVo) {
+    public R<Long> add(@Validated @RequestBody SurveyContactFieldVo reqVo) {
         return R.ok(surveyContactFieldService.save(VoConverter.toDto(reqVo, SurveyContactFieldDto.class)));
     }
 
@@ -69,8 +71,9 @@ public class SurveyContactFieldController extends BaseController {
      */
     @SaCheckPermission("survey:object:field:edit")
     @Log(title = "联系人自定义字段", businessType = BusinessType.UPDATE)
+    @RepeatSubmit()
     @PutMapping
-    public R<Void> edit(@RequestBody SurveyContactFieldVo reqVo) {
+    public R<Void> edit(@Validated @RequestBody SurveyContactFieldVo reqVo) {
         surveyContactFieldService.update(VoConverter.toDto(reqVo, SurveyContactFieldDto.class));
         return R.ok();
     }
@@ -80,6 +83,7 @@ public class SurveyContactFieldController extends BaseController {
      */
     @SaCheckPermission("survey:object:field:edit")
     @Log(title = "联系人自定义字段", businessType = BusinessType.DELETE)
+    @RepeatSubmit()
     @DeleteMapping("/{ids}")
     public R<Void> remove(@PathVariable List<Long> ids) {
         surveyContactFieldService.remove(ids);

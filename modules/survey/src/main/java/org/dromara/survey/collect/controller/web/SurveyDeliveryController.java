@@ -9,6 +9,7 @@ import org.dromara.common.log.enums.BusinessType;
 import org.dromara.common.mybatis.core.page.PageQuery;
 import org.dromara.common.mybatis.core.page.TableDataInfo;
 import org.dromara.common.web.core.BaseController;
+import org.dromara.survey.collect.domain.vo.DeliveryLogQueryVo;
 import org.dromara.survey.collect.domain.vo.DeliverySendVo;
 import org.dromara.survey.collect.domain.vo.DeliveryTriggerVo;
 import org.dromara.survey.collect.domain.vo.LinkCreateVo;
@@ -37,6 +38,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import org.dromara.common.idempotent.annotation.RepeatSubmit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -68,8 +70,9 @@ public class SurveyDeliveryController extends BaseController {
      */
     @SaCheckPermission("survey:delivery:list")
     @GetMapping("/log/page")
-    public TableDataInfo<SurveyDeliveryLogVo> logPage(DeliveryLogQueryDto query, PageQuery pageQuery) {
-        Page<SurveyDeliveryLogDto> page = deliveryService.logPage(query, pageQuery);
+    public TableDataInfo<SurveyDeliveryLogVo> logPage(@Validated DeliveryLogQueryVo query, PageQuery pageQuery) {
+        Page<SurveyDeliveryLogDto> page = deliveryService.logPage(
+            VoConverter.toDto(query, DeliveryLogQueryDto.class), pageQuery);
         return TableDataInfo.build(page.convert(dto -> VoConverter.toVo(dto, SurveyDeliveryLogVo.class)));
     }
 
@@ -87,8 +90,9 @@ public class SurveyDeliveryController extends BaseController {
      */
     @SaCheckPermission("survey:delivery:add")
     @Log(title = "投放任务", businessType = BusinessType.INSERT)
+    @RepeatSubmit()
     @PostMapping
-    public R<Long> add(@RequestBody SurveyDeliveryVo reqVo) {
+    public R<Long> add(@Validated @RequestBody SurveyDeliveryVo reqVo) {
         return R.ok(deliveryService.create(VoConverter.toDto(reqVo, SurveyDeliveryDto.class)));
     }
 
@@ -97,8 +101,9 @@ public class SurveyDeliveryController extends BaseController {
      */
     @SaCheckPermission("survey:delivery:edit")
     @Log(title = "投放任务", businessType = BusinessType.UPDATE)
+    @RepeatSubmit()
     @PutMapping
-    public R<Void> edit(@RequestBody SurveyDeliveryVo reqVo) {
+    public R<Void> edit(@Validated @RequestBody SurveyDeliveryVo reqVo) {
         deliveryService.update(VoConverter.toDto(reqVo, SurveyDeliveryDto.class));
         return R.ok();
     }
@@ -108,6 +113,7 @@ public class SurveyDeliveryController extends BaseController {
      */
     @SaCheckPermission("survey:delivery:remove")
     @Log(title = "投放任务", businessType = BusinessType.DELETE)
+    @RepeatSubmit()
     @DeleteMapping("/{ids}")
     public R<Void> remove(@PathVariable List<Long> ids) {
         deliveryService.remove(ids);
@@ -119,6 +125,7 @@ public class SurveyDeliveryController extends BaseController {
      */
     @SaCheckPermission("survey:delivery:start")
     @Log(title = "投放任务", businessType = BusinessType.UPDATE)
+    @RepeatSubmit()
     @PostMapping("/{id}/start")
     public R<Void> start(@PathVariable Long id) {
         deliveryService.start(id);
@@ -130,6 +137,7 @@ public class SurveyDeliveryController extends BaseController {
      */
     @SaCheckPermission("survey:delivery:stop")
     @Log(title = "投放任务", businessType = BusinessType.UPDATE)
+    @RepeatSubmit()
     @PostMapping("/{id}/stop")
     public R<Void> stop(@PathVariable Long id) {
         deliveryService.stop(id);
@@ -141,6 +149,7 @@ public class SurveyDeliveryController extends BaseController {
      */
     @SaCheckPermission("survey:delivery:edit")
     @Log(title = "投放任务", businessType = BusinessType.UPDATE)
+    @RepeatSubmit()
     @PostMapping("/{id}/resume")
     public R<Void> resume(@PathVariable Long id) {
         deliveryService.resume(id);
@@ -152,8 +161,9 @@ public class SurveyDeliveryController extends BaseController {
      */
     @SaCheckPermission("survey:delivery:trigger")
     @Log(title = "投放任务", businessType = BusinessType.UPDATE)
+    @RepeatSubmit()
     @PostMapping("/{id}/trigger")
-    public R<Void> trigger(@PathVariable Long id, @RequestBody DeliveryTriggerVo reqVo) {
+    public R<Void> trigger(@PathVariable Long id, @Validated @RequestBody DeliveryTriggerVo reqVo) {
         deliveryService.trigger(id, VoConverter.toDto(reqVo, DeliveryTriggerDto.class));
         return R.ok();
     }
@@ -162,8 +172,10 @@ public class SurveyDeliveryController extends BaseController {
      * 生成/刷新链接与二维码源
      */
     @SaCheckPermission("survey:delivery:link")
+    @Log(title = "投放任务管理", businessType = BusinessType.UPDATE)
+    @RepeatSubmit()
     @PostMapping("/{id}/link")
-    public R<LinkResultVo> link(@PathVariable Long id, @RequestBody(required = false) LinkCreateVo reqVo) {
+    public R<LinkResultVo> link(@PathVariable Long id, @Validated @RequestBody(required = false) LinkCreateVo reqVo) {
         LinkResultDto result = deliveryService.createLink(id, VoConverter.toDto(reqVo, LinkCreateDto.class));
         return R.ok(VoConverter.toVo(result, LinkResultVo.class));
     }
@@ -199,7 +211,7 @@ public class SurveyDeliveryController extends BaseController {
      */
     @SaCheckPermission("survey:delivery:sms")
     @PostMapping("/{id}/sms/parse")
-    public R<Map<String, Object>> smsParse(@PathVariable Long id, @RequestBody DeliverySendVo reqVo) {
+    public R<Map<String, Object>> smsParse(@PathVariable Long id, @Validated @RequestBody DeliverySendVo reqVo) {
         List<Map<String, String>> parsed = new ArrayList<>();
         if (reqVo != null && reqVo.getContent() != null) {
             for (String line : reqVo.getContent().split("\\r?\\n")) {
@@ -229,8 +241,9 @@ public class SurveyDeliveryController extends BaseController {
      */
     @SaCheckPermission("survey:delivery:sms")
     @Log(title = "投放任务", businessType = BusinessType.OTHER)
+    @RepeatSubmit()
     @PostMapping("/{id}/sms/send")
-    public R<String> smsSend(@PathVariable Long id, @RequestBody DeliverySendVo reqVo) {
+    public R<String> smsSend(@PathVariable Long id, @Validated @RequestBody DeliverySendVo reqVo) {
         int count = countTargets(reqVo);
         String batchNo = deliveryService.sendBatch(id, "SMS",
             reqVo != null && reqVo.getChannelCode() != null ? reqVo.getChannelCode() : "SMS", count,
@@ -256,8 +269,9 @@ public class SurveyDeliveryController extends BaseController {
      */
     @SaCheckPermission("survey:delivery:todo")
     @Log(title = "投放任务", businessType = BusinessType.OTHER)
+    @RepeatSubmit()
     @PostMapping("/{id}/todo/send")
-    public R<String> todoSend(@PathVariable Long id, @RequestBody DeliverySendVo reqVo) {
+    public R<String> todoSend(@PathVariable Long id, @Validated @RequestBody DeliverySendVo reqVo) {
         int count = countTargets(reqVo);
         String batchNo = deliveryService.sendBatch(id, "TODO",
             reqVo != null && reqVo.getChannelCode() != null ? reqVo.getChannelCode() : "OA_TODO", count,

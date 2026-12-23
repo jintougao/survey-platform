@@ -185,6 +185,7 @@ public class SurveyController extends BaseController {
      */
     @SaCheckPermission("survey:manage:remove")
     @Log(title = "问卷管理", businessType = BusinessType.DELETE)
+    @RepeatSubmit()
     @DeleteMapping("/{ids}")
     public R<SurveyDeleteResultVo> remove(@PathVariable("ids") List<Long> ids) {
         SurveyDeleteResultDto result = surveyService.delete(ids);
@@ -252,6 +253,7 @@ public class SurveyController extends BaseController {
      */
     @SaCheckPermission("survey:recycle:remove")
     @Log(title = "问卷回收站", businessType = BusinessType.DELETE)
+    @RepeatSubmit()
     @DeleteMapping("/recycle/{ids}")
     public R<Void> purge(@PathVariable("ids") List<Long> ids,
                          @RequestParam String confirmTitle) {

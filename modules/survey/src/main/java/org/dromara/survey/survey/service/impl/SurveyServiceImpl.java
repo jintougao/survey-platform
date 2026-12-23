@@ -55,6 +55,16 @@ public class SurveyServiceImpl implements ISurveyService {
     }
 
     /**
+     * 查询全部未删除问卷（按ID倒序；开放平台等场景使用）
+     */
+    @Override
+    public List<SurveyDto> listAll() {
+        return baseMapper.selectVoList(Wrappers.<SurveyInfo>lambdaQuery()
+            .ne(SurveyInfo::getStatus, SurveyStatusEnum.DELETED.getCode())
+            .orderByDesc(SurveyInfo::getId));
+    }
+
+    /**
      * 查询问卷详情（含当前生效版本摘要）
      */
     @Override

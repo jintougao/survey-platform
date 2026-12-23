@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import org.dromara.common.idempotent.annotation.RepeatSubmit;
 import java.util.List;
 
 /**
@@ -59,8 +60,9 @@ public class SurveyTicketTriggerRuleController extends BaseController {
      */
     @SaCheckPermission("survey:ticket:rule")
     @Log(title = "建单触发规则", businessType = BusinessType.INSERT)
+    @RepeatSubmit()
     @PostMapping
-    public R<Long> add(@RequestBody SurveyTicketTriggerRuleVo reqVo) {
+    public R<Long> add(@Validated @RequestBody SurveyTicketTriggerRuleVo reqVo) {
         return R.ok(surveyTicketTriggerRuleService.save(VoConverter.toDto(reqVo, SurveyTicketTriggerRuleDto.class)));
     }
 
@@ -69,8 +71,9 @@ public class SurveyTicketTriggerRuleController extends BaseController {
      */
     @SaCheckPermission("survey:ticket:rule")
     @Log(title = "建单触发规则", businessType = BusinessType.UPDATE)
+    @RepeatSubmit()
     @PutMapping
-    public R<Void> edit(@RequestBody SurveyTicketTriggerRuleVo reqVo) {
+    public R<Void> edit(@Validated @RequestBody SurveyTicketTriggerRuleVo reqVo) {
         surveyTicketTriggerRuleService.update(VoConverter.toDto(reqVo, SurveyTicketTriggerRuleDto.class));
         return R.ok();
     }
@@ -80,6 +83,7 @@ public class SurveyTicketTriggerRuleController extends BaseController {
      */
     @SaCheckPermission("survey:ticket:rule")
     @Log(title = "建单触发规则", businessType = BusinessType.DELETE)
+    @RepeatSubmit()
     @DeleteMapping("/{ids}")
     public R<Void> remove(@PathVariable List<Long> ids) {
         surveyTicketTriggerRuleService.remove(ids);

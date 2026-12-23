@@ -27,7 +27,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 问卷审批
+ * 问卷审批管理
  */
 @Validated
 @RequiredArgsConstructor
@@ -45,7 +45,7 @@ public class SurveyApprovalController extends BaseController {
     @RepeatSubmit()
     @PostMapping("/version/{versionId}/submit-approval")
     public R<ApprovalSubmitResultVo> submit(@NotNull(message = "版本ID不能为空") @PathVariable Long versionId,
-                                            @RequestBody(required = false) ApprovalSubmitVo reqVo) {
+                                            @Validated @RequestBody(required = false) ApprovalSubmitVo reqVo) {
         String note = reqVo == null ? null : reqVo.getSubmitNote();
         return R.ok(ApprovalConverter.toResultVo(approvalService.submit(versionId, note)));
     }
@@ -58,7 +58,7 @@ public class SurveyApprovalController extends BaseController {
     @RepeatSubmit()
     @PostMapping("/task/{taskId}/approve")
     public R<Void> approve(@NotNull(message = "任务ID不能为空") @PathVariable Long taskId,
-                           @RequestBody(required = false) ApprovalActionVo reqVo) {
+                           @Validated @RequestBody(required = false) ApprovalActionVo reqVo) {
         approvalService.approve(taskId, reqVo == null ? null : reqVo.getComment());
         return R.ok();
     }
@@ -71,7 +71,7 @@ public class SurveyApprovalController extends BaseController {
     @RepeatSubmit()
     @PostMapping("/task/{taskId}/reject")
     public R<Void> reject(@NotNull(message = "任务ID不能为空") @PathVariable Long taskId,
-                          @RequestBody(required = false) ApprovalActionVo reqVo) {
+                          @Validated @RequestBody(required = false) ApprovalActionVo reqVo) {
         approvalService.reject(taskId, reqVo == null ? null : reqVo.getComment());
         return R.ok();
     }

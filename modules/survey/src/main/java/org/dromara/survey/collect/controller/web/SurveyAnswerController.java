@@ -32,6 +32,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import org.dromara.common.idempotent.annotation.RepeatSubmit;
 import java.util.List;
 
 /**
@@ -100,6 +101,7 @@ public class SurveyAnswerController extends BaseController {
      */
     @SaCheckPermission("survey:answer:edit")
     @Log(title = "答卷管理", businessType = BusinessType.UPDATE)
+    @RepeatSubmit()
     @PostMapping("/{id}/mark-processed")
     public R<Void> markProcessed(@PathVariable Long id) {
         answerService.markProcessed(id);

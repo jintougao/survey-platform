@@ -26,6 +26,11 @@ public interface ISurveyService {
     Page<SurveyDto> page(SurveyQueryDto query, PageQuery pageQuery);
 
     /**
+     * 查询全部未删除问卷（按ID倒序；开放平台等场景使用）
+     */
+    List<SurveyDto> listAll();
+
+    /**
      * 查询问卷详情（含当前生效版本摘要）
      *
      * @param id 问卷ID

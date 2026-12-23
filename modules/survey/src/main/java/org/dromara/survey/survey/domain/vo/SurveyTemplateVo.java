@@ -2,8 +2,10 @@ package org.dromara.survey.survey.domain.vo;
 
 import io.github.linpeilie.annotations.AutoMapper;
 import lombok.Data;
+
 import java.io.Serial;
 import java.io.Serializable;
+
 import org.dromara.survey.survey.domain.dto.SurveyTemplateDto;
 
 /**
@@ -14,22 +16,27 @@ import org.dromara.survey.survey.domain.dto.SurveyTemplateDto;
 public class SurveyTemplateVo implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
+
     /**
      * 主键ID
      */
     private Long id;
+
     /**
      * 模板名称
      */
     private String name;
+
     /**
      * 模板分类（建议接入字典survey_template_category）
      */
     private String category;
+
     /**
      * 标签JSON数组:["门诊","满意度"]（多标签筛选）
      */
     private String tags;
+
     /**
      * 填写说明（模板描述/使用说明，模板库展示）
      */

@@ -15,6 +15,7 @@ import org.dromara.survey.survey.domain.Question;
 import org.dromara.survey.survey.domain.SurveyInfo;
 import org.dromara.survey.survey.domain.SurveyLogicRule;
 import org.dromara.survey.survey.domain.SurveyTemplate;
+import org.dromara.survey.survey.domain.SurveyTemplateLogicRule;
 import org.dromara.survey.survey.domain.SurveyTemplateVersion;
 import org.dromara.survey.survey.domain.SurveyTemplateVersionQuestion;
 import org.dromara.survey.survey.domain.SurveyText;
@@ -27,6 +28,7 @@ import org.dromara.survey.survey.domain.enums.VersionStatusEnum;
 import org.dromara.survey.survey.mapper.QuestionMapper;
 import org.dromara.survey.survey.mapper.SurveyInfoMapper;
 import org.dromara.survey.survey.mapper.SurveyLogicRuleMapper;
+import org.dromara.survey.survey.mapper.SurveyTemplateLogicRuleMapper;
 import org.dromara.survey.survey.mapper.SurveyTemplateMapper;
 import org.dromara.survey.survey.mapper.SurveyTemplateVersionMapper;
 import org.dromara.survey.survey.mapper.SurveyTemplateVersionQuestionMapper;
@@ -73,6 +75,7 @@ public class SurveyServiceImpl implements ISurveyService {
     private final SurveyTemplateMapper templateMapper;
     private final SurveyTemplateVersionMapper templateVersionMapper;
     private final SurveyTemplateVersionQuestionMapper templateQuestionMapper;
+    private final SurveyTemplateLogicRuleMapper templateLogicRuleMapper;
     private final QuestionMapper questionMapper;
     private final QuestionCowSupport cowSupport;
     private final TranslationCompletenessChecker completenessChecker;
@@ -220,7 +223,8 @@ public class SurveyServiceImpl implements ISurveyService {
         surveyVersionMapper.insert(version);
 
         if (templateSnapshot != null) {
-            copyTemplateQuestions(templateSnapshot, survey.getId(), version);
+            Map<Long, Long> relationIdMap = copyTemplateQuestions(templateSnapshot, survey.getId(), version);
+            copyTemplateLogicRules(templateSnapshot.version().getId(), survey.getId(), version, relationIdMap);
             if (templateSnapshot.version().getLayoutJson() != null) {
                 version.setLayoutJson(templateSnapshot.version().getLayoutJson());
             }
@@ -297,9 +301,12 @@ public class SurveyServiceImpl implements ISurveyService {
     /**
      * 模板快照：复制模板版本题目关系行，并为每道题新建题目库行（重新插入题目表，含译文复制）；
      * 题目级逻辑关系（ruleJson / logicFlag）随关系行一并复制。
+     *
+     * @return 旧模板题目关系ID → 新问卷版本题目ID 映射（用于模板逻辑规则重映射）
      */
-    private void copyTemplateQuestions(TemplateSnapshot snapshot, Long surveyId, SurveyVersion version) {
+    private Map<Long, Long> copyTemplateQuestions(TemplateSnapshot snapshot, Long surveyId, SurveyVersion version) {
         int defaultNo = 1;
+        Map<Long, Long> relationIdMap = new HashMap<>();
         for (SurveyTemplateVersionQuestion tq : snapshot.questions()) {
             // 克隆题目库行：问卷与模板仅通过模板ID（source_template_id）管理，后续问卷增删改题目不影响模板
             Long clonedQuestionId = cowSupport.forkQuestion(tq.getQuestionId());
@@ -321,7 +328,61 @@ public class SurveyServiceImpl implements ISurveyService {
             relation.setEnable(QuestionEnableEnum.ENABLED.getCode());
             SurveyAuditHelper.fillCreate(relation);
             versionQuestionMapper.insert(relation);
+            relationIdMap.put(tq.getId(), relation.getId());
             defaultNo++;
+        }
+        return relationIdMap;
+    }
+
+    /**
+     * 带出模板逻辑规则（跳题 / 选项关联 / 题目关联），按新旧关系ID重映射写入问卷逻辑规则表
+     */
+    private void copyTemplateLogicRules(Long templateVersionId, Long surveyId, SurveyVersion version,
+                                        Map<Long, Long> relationIdMap) {
+        List<SurveyTemplateLogicRule> rules = templateLogicRuleMapper.selectList(
+            Wrappers.<SurveyTemplateLogicRule>lambdaQuery()
+                .eq(SurveyTemplateLogicRule::getVersionId, templateVersionId)
+                .orderByAsc(SurveyTemplateLogicRule::getRuleType)
+                .orderByAsc(SurveyTemplateLogicRule::getSrcQuestionNo)
+                .orderByAsc(SurveyTemplateLogicRule::getId));
+        Set<Long> affected = new HashSet<>();
+        for (SurveyTemplateLogicRule rule : rules) {
+            Long newSrc = relationIdMap.get(rule.getSrcQuestionId());
+            if (newSrc == null) {
+                // 模板快照只复制启用题目；规则引用停用/未复制题目的规则跳过，避免整卷无法创建
+                continue;
+            }
+            Long newTarget = null;
+            if (rule.getTargetQuestionId() != null) {
+                newTarget = relationIdMap.get(rule.getTargetQuestionId());
+                if (newTarget == null) {
+                    continue;
+                }
+            }
+            affected.add(newSrc);
+            if (newTarget != null) {
+                affected.add(newTarget);
+            }
+            SurveyLogicRule copied = new SurveyLogicRule();
+            copied.setSurveyId(surveyId);
+            copied.setVersionId(version.getId());
+            copied.setVersionNo(version.getVersionNo());
+            copied.setRuleType(rule.getRuleType());
+            copied.setRuleName(rule.getRuleName());
+            copied.setSrcQuestionId(newSrc);
+            copied.setSrcQuestionNo(rule.getSrcQuestionNo());
+            copied.setSrcOptionKeys(rule.getSrcOptionKeys());
+            copied.setTargetQuestionId(newTarget);
+            copied.setTargetQuestionNo(rule.getTargetQuestionNo());
+            copied.setJumpEndFlag(rule.getJumpEndFlag());
+            SurveyAuditHelper.fillCreate(copied);
+            logicRuleMapper.insert(copied);
+        }
+        if (!affected.isEmpty()) {
+            versionQuestionMapper.update(null, Wrappers.<SurveyVersionQuestion>lambdaUpdate()
+                .set(SurveyVersionQuestion::getLogicFlag, 1)
+                .eq(SurveyVersionQuestion::getVersionId, version.getId())
+                .in(SurveyVersionQuestion::getId, affected));
         }
     }
 
@@ -689,13 +750,23 @@ public class SurveyServiceImpl implements ISurveyService {
      */
     @Override
     public Page<SurveyDto> recyclePage(SurveyQueryDto query, PageQuery pageQuery) {
+        return baseMapper.selectVoPage(pageQuery.build(), buildRecycleQueryWrapper(query));
+    }
+
+    /**
+     * 构建回收站查询条件（仅已软删数据）
+     */
+    private LambdaQueryWrapper<SurveyInfo> buildRecycleQueryWrapper(SurveyQueryDto query) {
         LambdaQueryWrapper<SurveyInfo> lqw = Wrappers.lambdaQuery();
         lqw.eq(SurveyInfo::getStatus, SurveyStatusEnum.DELETED.getCode());
-        if (query != null && StringUtils.isNotBlank(query.getTitle())) {
-            lqw.like(SurveyInfo::getTitle, query.getTitle());
+        if (query != null) {
+            lqw.like(StringUtils.isNotBlank(query.getTitle()), SurveyInfo::getTitle, query.getTitle());
+            lqw.eq(query.getSurveyType() != null, SurveyInfo::getSurveyType, query.getSurveyType());
+            lqw.eq(query.getBelongScope() != null, SurveyInfo::getBelongScope, query.getBelongScope());
+            lqw.eq(query.getDeptId() != null, SurveyInfo::getDeptId, query.getDeptId());
         }
         lqw.orderByDesc(SurveyInfo::getDelTime);
-        return baseMapper.selectVoPage(pageQuery.build(), lqw);
+        return lqw;
     }
 
     /**
@@ -737,11 +808,21 @@ public class SurveyServiceImpl implements ISurveyService {
             if (StringUtils.isBlank(confirmTitle) || !confirmTitle.equals(survey.getTitle())) {
                 throw new ServiceException("请输入正确的问卷名称确认删除");
             }
+            Set<Long> questionIds = new HashSet<>();
+            for (SurveyVersionQuestion relation : versionQuestionMapper.selectList(
+                Wrappers.<SurveyVersionQuestion>lambdaQuery()
+                    .select(SurveyVersionQuestion::getQuestionId)
+                    .eq(SurveyVersionQuestion::getSurveyId, id))) {
+                if (relation.getQuestionId() != null) {
+                    questionIds.add(relation.getQuestionId());
+                }
+            }
             baseMapper.deleteById(id);
             surveyVersionMapper.delete(Wrappers.<SurveyVersion>lambdaQuery().eq(SurveyVersion::getSurveyId, id));
             versionQuestionMapper.delete(Wrappers.<SurveyVersionQuestion>lambdaQuery().eq(SurveyVersionQuestion::getSurveyId, id));
             logicRuleMapper.delete(Wrappers.<SurveyLogicRule>lambdaQuery().eq(SurveyLogicRule::getSurveyId, id));
             surveyTextMapper.delete(Wrappers.<SurveyText>lambdaQuery().eq(SurveyText::getSurveyId, id));
+            cowSupport.deleteUnreferencedQuestions(questionIds);
         }
     }
 

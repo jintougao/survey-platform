@@ -18,7 +18,9 @@ public class LogicRuleSaveDto implements Serializable {
     private Integer ruleType;
     private String ruleName;
     private Long srcQuestionId;
+    private Integer srcQuestionNo;
     private List<String> srcOptionKeys;
     private Long targetQuestionId;
+    private Integer targetQuestionNo;
     private Integer jumpEndFlag;
 }

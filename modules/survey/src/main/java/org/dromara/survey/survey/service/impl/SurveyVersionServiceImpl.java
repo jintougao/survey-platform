@@ -5,7 +5,6 @@ import lombok.RequiredArgsConstructor;
 import org.dromara.common.core.exception.ServiceException;
 import org.dromara.common.core.utils.MapstructUtils;
 import org.dromara.common.core.utils.StringUtils;
-import org.dromara.common.json.utils.JsonUtils;
 import org.dromara.survey.support.utils.JsonSupport;
 import org.dromara.survey.support.utils.SurveyAuditHelper;
 import org.dromara.survey.survey.domain.Question;
@@ -13,7 +12,6 @@ import org.dromara.survey.survey.domain.SurveyInfo;
 import org.dromara.survey.survey.domain.SurveyLogicRule;
 import org.dromara.survey.survey.domain.SurveyVersion;
 import org.dromara.survey.survey.domain.SurveyVersionQuestion;
-import org.dromara.survey.survey.domain.enums.LogicRuleTypeEnum;
 import org.dromara.survey.survey.domain.enums.QuestionEnableEnum;
 import org.dromara.survey.survey.domain.enums.SurveyLangEnum;
 import org.dromara.survey.survey.domain.enums.VersionStatusEnum;
@@ -29,17 +27,15 @@ import org.dromara.survey.survey.domain.dto.SurveyPreviewDto;
 import org.dromara.survey.survey.domain.dto.SurveyVersionDto;
 import org.dromara.survey.survey.domain.dto.SurveyVersionUpdateDto;
 import org.dromara.survey.survey.domain.dto.VersionQuestionDto;
-import org.dromara.survey.survey.support.QuestionDefinitionValidator;
+import org.dromara.survey.survey.support.LogicRuleDefinitionSupport;
 import org.dromara.survey.survey.support.QuestionRuleJsonValidator;
 import org.dromara.survey.survey.support.TranslationCompletenessChecker;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -54,7 +50,6 @@ import java.util.stream.Collectors;
 public class SurveyVersionServiceImpl implements ISurveyVersionService {
 
     private static final int LAYOUT_MAX_SIZE_KB = 64;
-    private static final int MAX_RULES_PER_VERSION = 200;
 
     private final SurveyVersionMapper surveyVersionMapper;
     private final SurveyInfoMapper surveyInfoMapper;
@@ -379,154 +374,39 @@ public class SurveyVersionServiceImpl implements ISurveyVersionService {
      */
     private RuleBuildResult validateAndBuildRules(SurveyVersion version, List<LogicRuleSaveDto> ruleList) {
         Long versionId = version.getId();
-        if (ruleList.size() > MAX_RULES_PER_VERSION) {
-            throw new ServiceException("逻辑规则数量超过上限");
-        }
-
         List<SurveyVersionQuestion> relations = versionQuestionMapper.selectList(
             Wrappers.<SurveyVersionQuestion>lambdaQuery()
                 .eq(SurveyVersionQuestion::getVersionId, versionId)
                 .ne(SurveyVersionQuestion::getEnable, QuestionEnableEnum.DELETED.getCode()));
-        Map<Long, SurveyVersionQuestion> relationMap = new HashMap<>();
-        relations.forEach(r -> relationMap.put(r.getId(), r));
+        List<LogicRuleDefinitionSupport.RuleRelation> relationViews = relations.stream()
+            .map(r -> new LogicRuleDefinitionSupport.RuleRelation(r.getId(), r.getQuestionId(), r.getQuestionNo()))
+            .toList();
         Set<Long> questionIds = relations.stream().map(SurveyVersionQuestion::getQuestionId).collect(Collectors.toSet());
         Map<Long, Question> questionMap = new HashMap<>();
         if (!questionIds.isEmpty()) {
             questionMapper.selectBatchIds(questionIds).forEach(q -> questionMap.put(q.getId(), q));
         }
+        LogicRuleDefinitionSupport.ValidationResult validation =
+            LogicRuleDefinitionSupport.validate(relationViews, questionMap, ruleList);
 
-        Map<Long, Set<String>> optionKeysCache = new HashMap<>();
-        Map<Long, Set<String>> usedJumpOptions = new HashMap<>();
-        Set<Long> optionRelationTargets = new HashSet<>();
-        Set<String> questionRelationSignatures = new HashSet<>();
-        List<SurveyLogicRule> entities = new ArrayList<>();
-        Map<Long, Long> jumpEdges = new HashMap<>();
-        Set<Long> affectedRelationIds = new LinkedHashSet<>();
-        int seq = 0;
-
-        for (LogicRuleSaveDto rule : ruleList) {
-            seq++;
-            if (rule == null) {
-                throw new ServiceException("逻辑规则不能为空");
-            }
-            LogicRuleTypeEnum type = LogicRuleTypeEnum.of(rule.getRuleType());
-            SurveyVersionQuestion srcRel = relationMap.get(rule.getSrcQuestionId());
-            if (srcRel == null) {
-                throw new ServiceException("逻辑规则引用的题目不存在");
-            }
-            Question srcQuestion = questionMap.get(srcRel.getQuestionId());
-            if (srcQuestion == null) {
-                throw new ServiceException("逻辑规则引用的题目不存在");
-            }
-            requireChoiceQuestion(srcQuestion, "逻辑规则的源题必须为选择题");
-            Set<String> srcKeys = optionKeysCache.computeIfAbsent(srcQuestion.getId(),
-                id -> QuestionDefinitionValidator.optionKeys(JsonSupport.parse(srcQuestion.getOptions())));
-            List<String> srcOptionKeys = normalizeOptionKeys(rule.getSrcOptionKeys());
-            for (String key : srcOptionKeys) {
-                if (!srcKeys.contains(key)) {
-                    throw new ServiceException("跳题选项不存在于源题: " + key);
-                }
-            }
-
-            SurveyVersionQuestion targetRel = null;
-            Question targetQuestion = null;
-            Integer jumpEndFlag = rule.getJumpEndFlag() == null ? 0 : rule.getJumpEndFlag();
-
-            if (type == LogicRuleTypeEnum.JUMP) {
-                if (jumpEndFlag != 0 && jumpEndFlag != 1) {
-                    throw new ServiceException("跳题结束标记非法");
-                }
-                if (srcOptionKeys.isEmpty()) {
-                    throw new ServiceException("跳题触发选项不能为空");
-                }
-                // 同一源题的同一选项只能归属一条跳题
-                Set<String> used = usedJumpOptions.computeIfAbsent(srcRel.getId(), id -> new HashSet<>());
-                for (String key : srcOptionKeys) {
-                    if (!used.add(key)) {
-                        throw new ServiceException("同一选项不能配置多条跳题");
-                    }
-                }
-                if (jumpEndFlag == 0) {
-                    if (rule.getTargetQuestionId() == null) {
-                        throw new ServiceException("跳题目标题目不能为空");
-                    }
-                    targetRel = relationMap.get(rule.getTargetQuestionId());
-                    if (targetRel == null) {
-                        throw new ServiceException("逻辑规则引用的题目不存在");
-                    }
-                    if (targetRel.getQuestionNo() <= srcRel.getQuestionNo()) {
-                        throw new ServiceException("跳题目标题目必须在源题之后");
-                    }
-                    jumpEdges.put(srcRel.getId(), targetRel.getId());
-                }
-                affectedRelationIds.add(srcRel.getId());
-                if (targetRel != null) {
-                    affectedRelationIds.add(targetRel.getId());
-                }
-            } else if (type == LogicRuleTypeEnum.OPTION_RELATION) {
-                if (rule.getTargetQuestionId() == null) {
-                    throw new ServiceException("选项关联的目标题不能为空");
-                }
-                targetRel = relationMap.get(rule.getTargetQuestionId());
-                if (targetRel == null) {
-                    throw new ServiceException("逻辑规则引用的题目不存在");
-                }
-                targetQuestion = questionMap.get(targetRel.getQuestionId());
-                if (targetQuestion == null) {
-                    throw new ServiceException("逻辑规则引用的题目不存在");
-                }
-                requireChoiceQuestion(targetQuestion, "选项关联的目标题必须为选择题");
-                if (targetRel.getQuestionNo() <= srcRel.getQuestionNo()) {
-                    throw new ServiceException("逻辑规则目标题目必须在源题之后");
-                }
-                if (!optionRelationTargets.add(targetRel.getId())) {
-                    throw new ServiceException("同一目标题只能配置一条选项关联");
-                }
-                affectedRelationIds.add(srcRel.getId());
-                affectedRelationIds.add(targetRel.getId());
-            } else {
-                // 题目关联
-                if (srcOptionKeys.isEmpty()) {
-                    throw new ServiceException("题目关联显示条件选项不能为空");
-                }
-                if (rule.getTargetQuestionId() == null) {
-                    throw new ServiceException("题目关联的目标题不能为空");
-                }
-                targetRel = relationMap.get(rule.getTargetQuestionId());
-                if (targetRel == null) {
-                    throw new ServiceException("逻辑规则引用的题目不存在");
-                }
-                if (targetRel.getQuestionNo() <= srcRel.getQuestionNo()) {
-                    throw new ServiceException("逻辑规则目标题目必须在源题之后");
-                }
-                String signature = srcRel.getId() + "|" + String.join(",", sortedKeys(srcOptionKeys)) + "|" + targetRel.getId();
-                if (!questionRelationSignatures.add(signature)) {
-                    throw new ServiceException("逻辑规则重复配置");
-                }
-                affectedRelationIds.add(srcRel.getId());
-                affectedRelationIds.add(targetRel.getId());
-            }
-
+        List<SurveyLogicRule> entities = new ArrayList<>(validation.rules().size());
+        for (LogicRuleDefinitionSupport.ValidatedRule rule : validation.rules()) {
             SurveyLogicRule entity = new SurveyLogicRule();
             entity.setSurveyId(version.getSurveyId());
             entity.setVersionId(versionId);
             entity.setVersionNo(version.getVersionNo());
-            entity.setRuleType(type.getCode());
-            entity.setRuleName(rule.getRuleName());
-            entity.setSrcQuestionId(srcRel.getId());
-            entity.setSrcQuestionNo(srcRel.getQuestionNo());
-            entity.setSrcOptionKeys(srcOptionKeys.isEmpty() ? null : JsonUtils.toJsonString(srcOptionKeys));
-            entity.setTargetQuestionId(targetRel == null ? null : targetRel.getId());
-            entity.setTargetQuestionNo(targetRel == null ? null : targetRel.getQuestionNo());
-            entity.setJumpEndFlag(type == LogicRuleTypeEnum.JUMP ? jumpEndFlag : 0);
+            entity.setRuleType(rule.ruleType());
+            entity.setRuleName(rule.ruleName());
+            entity.setSrcQuestionId(rule.srcQuestionId());
+            entity.setSrcQuestionNo(rule.srcQuestionNo());
+            entity.setSrcOptionKeys(rule.srcOptionKeys());
+            entity.setTargetQuestionId(rule.targetQuestionId());
+            entity.setTargetQuestionNo(rule.targetQuestionNo());
+            entity.setJumpEndFlag(rule.jumpEndFlag());
             SurveyAuditHelper.fillCreate(entity);
             entities.add(entity);
         }
-
-        // 跳题边成环校验
-        checkJumpCycle(jumpEdges);
-
-        return new RuleBuildResult(entities, affectedRelationIds);
+        return new RuleBuildResult(entities, validation.affectedRelationIds());
     }
 
     /** 逻辑规则配置态校验产出：待落库实体 + 需置 logic_flag=1 的版本题目关系行 id */
@@ -719,61 +599,6 @@ public class SurveyVersionServiceImpl implements ISurveyVersionService {
         String lower = url.toLowerCase();
         if (!lower.startsWith("http://") && !lower.startsWith("https://")) {
             throw new ServiceException("外链地址仅支持 http/https");
-        }
-    }
-
-    /**
-     * 校验题目为选择题题型（单选/多选/下拉）
-     */
-    private void requireChoiceQuestion(Question question, String message) {
-        int type = question.getQuestionType() == null ? -1 : question.getQuestionType();
-        if (type != 0 && type != 1 && type != 4) {
-            throw new ServiceException(message);
-        }
-    }
-
-    /**
-     * 归一化选项键列表（去除空值并去重）
-     */
-    private List<String> normalizeOptionKeys(List<String> keys) {
-        if (keys == null) {
-            return List.of();
-        }
-        return keys.stream().filter(StringUtils::isNotBlank).distinct().collect(Collectors.toList());
-    }
-
-    /**
-     * 对选项键排序，用于规则源选项集合的稳定比较
-     */
-    private List<String> sortedKeys(List<String> keys) {
-        return keys.stream().sorted(Comparator.naturalOrder()).collect(Collectors.toList());
-    }
-
-    /**
-     * 校验跳题规则不存在循环
-     */
-    private void checkJumpCycle(Map<Long, Long> edges) {
-        // 0=未访问 1=访问中 2=已完成
-        Map<Long, Integer> state = new HashMap<>();
-        for (Long start : edges.keySet()) {
-            if (state.getOrDefault(start, 0) != 0) {
-                continue;
-            }
-            Map<Long, Integer> path = new LinkedHashMap<>();
-            Long current = start;
-            while (current != null) {
-                int st = state.getOrDefault(current, 0);
-                if (st == 1) {
-                    throw new ServiceException("逻辑规则不能成环");
-                }
-                if (st == 2) {
-                    break;
-                }
-                state.put(current, 1);
-                path.put(current, 1);
-                current = edges.get(current);
-            }
-            path.keySet().forEach(id -> state.put(id, 2));
         }
     }
 }

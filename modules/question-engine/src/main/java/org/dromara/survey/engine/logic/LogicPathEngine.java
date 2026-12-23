@@ -54,8 +54,15 @@ public final class LogicPathEngine {
         Map<Integer, List<LogicRule>> questionLinkRules = new HashMap<>();
         if (logicRules != null) {
             for (LogicRule rule : logicRules) {
-                Integer srcNo = rule.srcQuestionNo() != null ? rule.srcQuestionNo() : idToNo.get(rule.srcQuestionId());
-                Integer targetNo = rule.targetQuestionNo() != null ? rule.targetQuestionNo() : idToNo.get(rule.targetQuestionId());
+                // 优先按题目ID解析当前题号（题目重排后规则快照题号可能滞后，ID 是稳定标识）
+                Integer srcNo = rule.srcQuestionId() != null ? idToNo.get(rule.srcQuestionId()) : null;
+                if (srcNo == null) {
+                    srcNo = rule.srcQuestionNo();
+                }
+                Integer targetNo = rule.targetQuestionId() != null ? idToNo.get(rule.targetQuestionId()) : null;
+                if (targetNo == null) {
+                    targetNo = rule.targetQuestionNo();
+                }
                 LogicRule normalized = new LogicRule(rule.ruleType(), rule.srcQuestionId(), srcNo, rule.srcOptionKeys(),
                     rule.targetQuestionId(), targetNo, rule.jumpEndFlag());
                 switch (rule.ruleType()) {

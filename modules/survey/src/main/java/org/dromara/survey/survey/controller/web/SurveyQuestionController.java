@@ -8,10 +8,14 @@ import org.dromara.common.idempotent.annotation.RepeatSubmit;
 import org.dromara.common.log.annotation.Log;
 import org.dromara.common.log.enums.BusinessType;
 import org.dromara.common.web.core.BaseController;
+import org.dromara.survey.survey.domain.vo.QuestionBatchSaveResultVo;
+import org.dromara.survey.survey.domain.vo.QuestionBatchSaveVo;
 import org.dromara.survey.survey.domain.vo.QuestionSaveResultVo;
 import org.dromara.survey.survey.domain.vo.QuestionSaveVo;
 import org.dromara.survey.survey.converter.SurveyConverter;
 import org.dromara.survey.survey.service.ISurveyQuestionService;
+import org.dromara.survey.survey.domain.dto.QuestionBatchSaveDto;
+import org.dromara.survey.survey.domain.dto.QuestionBatchSaveResultDto;
 import org.dromara.survey.survey.domain.dto.QuestionSaveDto;
 import org.dromara.survey.survey.domain.dto.QuestionSaveResultDto;
 import org.springframework.validation.annotation.Validated;
@@ -53,7 +57,21 @@ public class SurveyQuestionController extends BaseController {
     }
 
     /**
-     * 删除题目（软删关系行，不删题目库行）
+     * 问卷设计-批量配置问卷题目（同一事务批量新增/修改题目 + 全量保存题目间逻辑关系）
+     */
+    @SaCheckPermission("survey:manage:edit")
+    @Log(title = "问卷设计-配置问卷题目", businessType = BusinessType.UPDATE)
+    @RepeatSubmit()
+    @RequestMapping(value = "/batch", method = {RequestMethod.POST, RequestMethod.PUT})
+    public R<QuestionBatchSaveResultVo> batchSaveQuestions(@NotNull(message = "版本ID不能为空") @PathVariable Long versionId,
+                                                           @RequestBody QuestionBatchSaveVo reqVo) {
+        QuestionBatchSaveDto dto = SurveyConverter.toQuestionBatchSaveDto(reqVo);
+        QuestionBatchSaveResultDto result = surveyQuestionService.batchSave(versionId, dto);
+        return R.ok(SurveyConverter.toQuestionBatchSaveResultVo(result));
+    }
+
+    /**
+     * 删除题目（软删关系行；题目库行无其它有效引用时物理删除）
      *
      * @param versionId 版本ID
      * @param ids       版本题目ID（关系行ID）集合

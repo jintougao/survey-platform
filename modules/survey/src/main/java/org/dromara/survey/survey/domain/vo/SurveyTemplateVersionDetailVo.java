@@ -23,4 +23,9 @@ public class SurveyTemplateVersionDetailVo extends SurveyTemplateVersionVo {
      * 模板版本题目列表
      */
     private List<SurveyTemplateVersionQuestionVo> questions;
+
+    /**
+     * 模板版本逻辑规则列表
+     */
+    private List<LogicRuleVo> logicRules;
 }

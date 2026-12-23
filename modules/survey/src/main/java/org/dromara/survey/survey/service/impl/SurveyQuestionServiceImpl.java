@@ -19,6 +19,10 @@ import org.dromara.survey.survey.mapper.SurveyLogicRuleMapper;
 import org.dromara.survey.survey.mapper.SurveyVersionMapper;
 import org.dromara.survey.survey.mapper.SurveyVersionQuestionMapper;
 import org.dromara.survey.survey.service.ISurveyQuestionService;
+import org.dromara.survey.survey.service.ISurveyVersionService;
+import org.dromara.survey.survey.domain.dto.LogicRuleSaveDto;
+import org.dromara.survey.survey.domain.dto.QuestionBatchSaveDto;
+import org.dromara.survey.survey.domain.dto.QuestionBatchSaveResultDto;
 import org.dromara.survey.survey.domain.dto.QuestionSaveDto;
 import org.dromara.survey.survey.domain.dto.QuestionSaveResultDto;
 import org.dromara.survey.survey.support.QuestionCowSupport;
@@ -29,12 +33,14 @@ import org.dromara.survey.survey.support.TranslationCompletenessChecker;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -52,6 +58,7 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
     private final TranslationCompletenessChecker completenessChecker;
     private final ISysDeptService deptService;
     private final QuestionDefinitionValidator questionDefinitionValidator;
+    private final ISurveyVersionService surveyVersionService;
 
     /**
      * 配置问卷题目（保存或更新）：id 为空新增，非空修改/排序
@@ -62,7 +69,63 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
         if (dto == null) {
             throw new ServiceException("题目参数不能为空");
         }
-        return dto.getId() == null ? add(versionId, dto) : update(versionId, dto);
+        SurveyVersion version = requireEditableVersion(versionId);
+        QuestionSaveResultDto result = dto.getId() == null ? add(version, dto) : update(version, dto);
+        syncVersionQuestionCount(versionId);
+        return result;
+    }
+
+    /**
+     * 批量设计问卷题目：同一事务批量新增/修改题目并全量保存版本逻辑规则
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public QuestionBatchSaveResultDto batchSave(Long versionId, QuestionBatchSaveDto dto) {
+        if (dto == null) {
+            throw new ServiceException("批量保存参数不能为空");
+        }
+        SurveyVersion version = requireEditableVersion(versionId);
+        List<QuestionSaveResultDto> results = new ArrayList<>();
+        if (dto.getQuestions() != null) {
+            int maxNo = maxQuestionNo(versionId);
+            for (QuestionSaveDto question : dto.getQuestions()) {
+                if (question != null && question.getQuestionNo() != null) {
+                    maxNo = Math.max(maxNo, question.getQuestionNo());
+                }
+            }
+            for (int i = 0; i < dto.getQuestions().size(); i++) {
+                QuestionSaveDto question = dto.getQuestions().get(i);
+                int order = i + 1;
+                if (question == null) {
+                    throw new ServiceException("第" + order + "个题目不能为空");
+                }
+                QuestionSaveResultDto saved;
+                if (question.getId() == null) {
+                    if (question.getQuestionNo() == null) {
+                        maxNo += 1;
+                        question.setQuestionNo(maxNo);
+                    }
+                    saved = add(version, question);
+                } else {
+                    saved = update(version, question);
+                }
+                if (saved.getQuestionNo() != null) {
+                    maxNo = Math.max(maxNo, saved.getQuestionNo());
+                }
+                results.add(saved);
+            }
+            syncVersionQuestionCount(versionId);
+        }
+        Integer logicRuleCount = null;
+        if (dto.getLogicRules() != null) {
+            List<LogicRuleSaveDto> resolved = resolveLogicRulesByQuestionNo(versionId, dto.getLogicRules());
+            surveyVersionService.saveLogicRules(versionId, resolved);
+            logicRuleCount = resolved.size();
+        }
+        QuestionBatchSaveResultDto result = new QuestionBatchSaveResultDto();
+        result.setQuestions(results);
+        result.setLogicRuleCount(logicRuleCount);
+        return result;
     }
 
     /**
@@ -72,8 +135,8 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
      * @param dto       题目内容与卷内配置
      * @return 保存结果（关系行ID / 题目库ID / 题号）
      */
-    private QuestionSaveResultDto add(Long versionId, QuestionSaveDto dto) {
-        SurveyVersion version = requireEditableVersion(versionId);
+    private QuestionSaveResultDto add(SurveyVersion version, QuestionSaveDto dto) {
+        Long versionId = version.getId();
         if (dto.getQuestionNo() == null) {
             throw new ServiceException("题目序号不能为空");
         }
@@ -116,7 +179,6 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
             langs.add(version.getDefaultLang() == null ? 0 : version.getDefaultLang());
             completenessChecker.validate(versionId, langs);
         }
-        syncVersionQuestionCount(versionId);
 
         return buildResult(relation.getId(), question.getId(), relation.getQuestionNo());
     }
@@ -128,8 +190,8 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
      * @param dto       题目内容与卷内配置（id 为关系行ID）
      * @return 保存结果（写时复制后 questionId 可能变化）
      */
-    private QuestionSaveResultDto update(Long versionId, QuestionSaveDto dto) {
-        SurveyVersion version = requireEditableVersion(versionId);
+    private QuestionSaveResultDto update(SurveyVersion version, QuestionSaveDto dto) {
+        Long versionId = version.getId();
         if (dto.getId() == null) {
             throw new ServiceException("版本题目ID不能为空");
         }
@@ -147,6 +209,7 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
         if (finalQuestionNo < 1) {
             throw new ServiceException("题目序号必须为正整数");
         }
+        Integer previousQuestionNo = relation.getQuestionNo();
         checkQuestionNoUnique(versionId, finalQuestionNo, relation.getId());
         String finalQuestionCode = dto.getQuestionCode() != null
             ? QuestionSaveSupport.trimToNull(dto.getQuestionCode()) : relation.getQuestionCode();
@@ -216,13 +279,16 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
         relation.setQuestionId(finalQuestionId);
         SurveyAuditHelper.fillUpdate(relation);
         versionQuestionMapper.updateById(relation);
-        syncVersionQuestionCount(versionId);
+        if (!Objects.equals(previousQuestionNo, finalQuestionNo)) {
+            syncLogicRuleQuestionNo(versionId, relation.getId(), finalQuestionNo);
+        }
 
         return buildResult(relation.getId(), finalQuestionId, finalQuestionNo);
     }
 
     /**
-     * 删除题目（软删关系行 enable=9，不删题目库行；同步清理引用该题的逻辑规则与 logic_flag）
+     * 删除题目：软删关系行（enable=9），题目库行失去全部有效引用时物理删除（含题目译文）；
+     * 同步清理引用该题的逻辑规则与 logic_flag
      *
      * @param versionId 版本ID
      * @param ids       版本题目ID（关系行ID）集合
@@ -243,11 +309,13 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
             return;
         }
         Set<Long> deletedIds = new LinkedHashSet<>();
+        Set<Long> deletedQuestionIds = new LinkedHashSet<>();
         for (SurveyVersionQuestion relation : relations) {
             relation.setEnable(QuestionEnableEnum.DELETED.getCode());
             SurveyAuditHelper.fillUpdate(relation);
             versionQuestionMapper.updateById(relation);
             deletedIds.add(relation.getId());
+            deletedQuestionIds.add(relation.getQuestionId());
         }
         // 清理引用被删题目的逻辑规则（源题或目标题）
         logicRuleMapper.delete(Wrappers.<SurveyLogicRule>lambdaQuery()
@@ -257,6 +325,55 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
         // 重新计算剩余题目的 logic_flag
         refreshLogicFlags(versionId);
         syncVersionQuestionCount(versionId);
+        cowSupport.deleteUnreferencedQuestions(deletedQuestionIds);
+    }
+
+    /**
+     * 当前版本内最大题号（用于批量新增时自动分配题号）
+     */
+    private int maxQuestionNo(Long versionId) {
+        int max = 0;
+        List<SurveyVersionQuestion> relations = versionQuestionMapper.selectList(
+            Wrappers.<SurveyVersionQuestion>lambdaQuery()
+                .eq(SurveyVersionQuestion::getVersionId, versionId)
+                .ne(SurveyVersionQuestion::getEnable, QuestionEnableEnum.DELETED.getCode()));
+        for (SurveyVersionQuestion relation : relations) {
+            if (relation.getQuestionNo() != null) {
+                max = Math.max(max, relation.getQuestionNo());
+            }
+        }
+        return max;
+    }
+
+    /**
+     * 批量保存规则：按 questionNo 解析未传题目ID的新增题目引用
+     */
+    private List<LogicRuleSaveDto> resolveLogicRulesByQuestionNo(Long versionId, List<LogicRuleSaveDto> rules) {
+        List<SurveyVersionQuestion> relations = versionQuestionMapper.selectList(
+            Wrappers.<SurveyVersionQuestion>lambdaQuery()
+                .eq(SurveyVersionQuestion::getVersionId, versionId)
+                .ne(SurveyVersionQuestion::getEnable, QuestionEnableEnum.DELETED.getCode()));
+        Map<Integer, Long> idByNo = new HashMap<>();
+        for (SurveyVersionQuestion relation : relations) {
+            if (relation.getQuestionNo() != null) {
+                idByNo.put(relation.getQuestionNo(), relation.getId());
+            }
+        }
+        List<LogicRuleSaveDto> resolved = new ArrayList<>(rules.size());
+        for (LogicRuleSaveDto rule : rules) {
+            if (rule == null) {
+                resolved.add(null);
+                continue;
+            }
+            if (rule.getSrcQuestionId() == null && rule.getSrcQuestionNo() != null) {
+                rule.setSrcQuestionId(idByNo.get(rule.getSrcQuestionNo()));
+            }
+            if (rule.getTargetQuestionId() == null && rule.getTargetQuestionNo() != null) {
+                rule.setTargetQuestionId(idByNo.get(rule.getTargetQuestionNo()));
+            }
+            resolved.add(rule);
+        }
+        return resolved;
     }
 
     /**
@@ -388,6 +505,20 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
         }
         relation.setEnable(enable);
         return relation;
+    }
+
+    /**
+     * 题号变更后同步逻辑规则中的冗余题号快照
+     */
+    private void syncLogicRuleQuestionNo(Long versionId, Long relationId, int questionNo) {
+        logicRuleMapper.update(null, Wrappers.<SurveyLogicRule>lambdaUpdate()
+            .set(SurveyLogicRule::getSrcQuestionNo, questionNo)
+            .eq(SurveyLogicRule::getVersionId, versionId)
+            .eq(SurveyLogicRule::getSrcQuestionId, relationId));
+        logicRuleMapper.update(null, Wrappers.<SurveyLogicRule>lambdaUpdate()
+            .set(SurveyLogicRule::getTargetQuestionNo, questionNo)
+            .eq(SurveyLogicRule::getVersionId, versionId)
+            .eq(SurveyLogicRule::getTargetQuestionId, relationId));
     }
 
     /**

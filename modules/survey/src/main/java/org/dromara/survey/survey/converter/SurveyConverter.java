@@ -5,6 +5,8 @@ import org.dromara.survey.support.utils.JsonSupport;
 import org.dromara.survey.survey.domain.vo.LogicRuleSaveVo;
 import org.dromara.survey.survey.domain.vo.LogicRuleVo;
 import org.dromara.survey.survey.domain.vo.MissingTranslationVo;
+import org.dromara.survey.survey.domain.vo.QuestionBatchSaveResultVo;
+import org.dromara.survey.survey.domain.vo.QuestionBatchSaveVo;
 import org.dromara.survey.survey.domain.vo.SurveyPreviewVo;
 import org.dromara.survey.survey.domain.vo.SurveyTextVo;
 import org.dromara.survey.survey.domain.vo.VersionQuestionVo;
@@ -22,6 +24,8 @@ import org.dromara.survey.survey.domain.enums.VersionStatusEnum;
 import org.dromara.survey.survey.domain.dto.LogicRuleDto;
 import org.dromara.survey.survey.domain.dto.LogicRuleSaveDto;
 import org.dromara.survey.survey.domain.dto.MissingTranslationDto;
+import org.dromara.survey.survey.domain.dto.QuestionBatchSaveDto;
+import org.dromara.survey.survey.domain.dto.QuestionBatchSaveResultDto;
 import org.dromara.survey.survey.domain.dto.SurveyPreviewDto;
 import org.dromara.survey.survey.domain.dto.SurveyTextDto;
 import org.dromara.survey.survey.domain.dto.QuestionSaveDto;
@@ -34,6 +38,7 @@ import org.dromara.survey.survey.domain.dto.SurveySaveDto;
 import org.dromara.survey.survey.domain.dto.SurveyVersionDto;
 import org.dromara.survey.survey.domain.dto.SurveyVersionUpdateDto;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -144,6 +149,10 @@ public final class SurveyConverter {
         return MapstructUtils.convert(list, LogicRuleSaveDto.class);
     }
 
+    public static QuestionBatchSaveDto toQuestionBatchSaveDto(QuestionBatchSaveVo vo) {
+        return MapstructUtils.convert(vo, QuestionBatchSaveDto.class);
+    }
+
     // ---------- 写入链路 DTO → 结果 VO ----------
 
     /**
@@ -172,6 +181,22 @@ public final class SurveyConverter {
             vo.setQuestionId(dto.getQuestionId());
             vo.setQuestionNo(dto.getQuestionNo());
         }
+        return vo;
+    }
+
+    public static QuestionBatchSaveResultVo toQuestionBatchSaveResultVo(QuestionBatchSaveResultDto dto) {
+        QuestionBatchSaveResultVo vo = new QuestionBatchSaveResultVo();
+        if (dto == null) {
+            return vo;
+        }
+        List<QuestionSaveResultVo> questions = new ArrayList<>();
+        if (dto.getQuestions() != null) {
+            for (QuestionSaveResultDto item : dto.getQuestions()) {
+                questions.add(toQuestionSaveResultVo(item));
+            }
+        }
+        vo.setQuestions(questions);
+        vo.setLogicRuleCount(dto.getLogicRuleCount());
         return vo;
     }
 

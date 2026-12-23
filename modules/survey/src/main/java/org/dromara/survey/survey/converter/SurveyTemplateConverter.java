@@ -1,10 +1,13 @@
 package org.dromara.survey.survey.converter;
 
 import org.dromara.common.core.utils.MapstructUtils;
+import org.dromara.survey.survey.domain.vo.SurveyTemplateDetailVo;
 import org.dromara.survey.survey.domain.vo.SurveyTemplateVersionCreateVo;
 import org.dromara.survey.survey.domain.vo.SurveyTemplateVersionDetailVo;
 import org.dromara.survey.survey.domain.vo.SurveyTemplateVersionQuestionVo;
 import org.dromara.survey.survey.domain.vo.SurveyTemplateVersionVo;
+import org.dromara.survey.survey.domain.dto.LogicRuleDto;
+import org.dromara.survey.survey.domain.dto.SurveyTemplateDto;
 import org.dromara.survey.survey.domain.dto.SurveyTemplateVersionCreateDto;
 import org.dromara.survey.survey.domain.dto.SurveyTemplateVersionDto;
 import org.dromara.survey.survey.domain.dto.SurveyTemplateVersionQuestionDto;
@@ -47,6 +50,25 @@ public final class SurveyTemplateConverter {
         SurveyTemplateVersionDetailVo vo = MapstructUtils.convert(version, SurveyTemplateVersionDetailVo.class);
         if (vo != null) {
             vo.setQuestions(MapstructUtils.convert(questions, SurveyTemplateVersionQuestionVo.class));
+        }
+        return vo;
+    }
+
+    /**
+     * 组装模板详情 VO（模板基础信息 + 当前版本 + 题目 + 逻辑规则）
+     */
+    public static SurveyTemplateDetailVo toTemplateDetailVo(SurveyTemplateDto template,
+                                                             SurveyTemplateVersionDto version,
+                                                             List<SurveyTemplateVersionQuestionDto> questions,
+                                                             List<LogicRuleDto> logicRules) {
+        if (template == null) {
+            return null;
+        }
+        SurveyTemplateDetailVo vo = MapstructUtils.convert(template, SurveyTemplateDetailVo.class);
+        if (vo != null) {
+            vo.setVersion(version == null ? null : MapstructUtils.convert(version, SurveyTemplateVersionVo.class));
+            vo.setQuestions(MapstructUtils.convert(questions, SurveyTemplateVersionQuestionVo.class));
+            vo.setLogicRules(SurveyConverter.toLogicRuleVoList(logicRules));
         }
         return vo;
     }

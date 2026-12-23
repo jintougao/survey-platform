@@ -13,9 +13,12 @@ import org.dromara.survey.survey.domain.vo.VersionQuestionVo;
 import org.dromara.survey.survey.domain.vo.QuestionSaveResultVo;
 import org.dromara.survey.survey.domain.vo.QuestionSaveVo;
 import org.dromara.survey.survey.domain.vo.SurveyCreateResultVo;
+import org.dromara.survey.survey.domain.vo.SurveyDeleteResultVo;
+import org.dromara.survey.survey.domain.vo.SurveyDesignSaveVo;
 import org.dromara.survey.survey.domain.vo.SurveyDetailVo;
 import org.dromara.survey.survey.domain.vo.SurveyPageReqVo;
 import org.dromara.survey.survey.domain.vo.SurveySaveVo;
+import org.dromara.survey.survey.domain.vo.SurveyVersionHistoryVo;
 import org.dromara.survey.survey.domain.vo.SurveyVersionUpdateVo;
 import org.dromara.survey.survey.domain.vo.SurveyVersionVo;
 import org.dromara.survey.survey.domain.vo.SurveyVo;
@@ -31,12 +34,16 @@ import org.dromara.survey.survey.domain.dto.SurveyTextDto;
 import org.dromara.survey.survey.domain.dto.QuestionSaveDto;
 import org.dromara.survey.survey.domain.dto.QuestionSaveResultDto;
 import org.dromara.survey.survey.domain.dto.SurveyCreateResultDto;
+import org.dromara.survey.survey.domain.dto.SurveyDeleteResultDto;
+import org.dromara.survey.survey.domain.dto.SurveyDesignSaveDto;
 import org.dromara.survey.survey.domain.dto.SurveyDetailDto;
 import org.dromara.survey.survey.domain.dto.SurveyDto;
 import org.dromara.survey.survey.domain.dto.SurveyQueryDto;
 import org.dromara.survey.survey.domain.dto.SurveySaveDto;
 import org.dromara.survey.survey.domain.dto.SurveyVersionDto;
+import org.dromara.survey.survey.domain.dto.SurveyVersionHistoryDto;
 import org.dromara.survey.survey.domain.dto.SurveyVersionUpdateDto;
+import org.springframework.beans.BeanUtils;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -62,6 +69,19 @@ public final class SurveyConverter {
      */
     public static SurveyQueryDto toQueryDto(SurveyPageReqVo reqVo) {
         return MapstructUtils.convert(reqVo, SurveyQueryDto.class);
+    }
+
+    /**
+     * 问卷删除结果 DTO 转 VO
+     */
+    public static SurveyDeleteResultVo toDeleteResultVo(SurveyDeleteResultDto dto) {
+        SurveyDeleteResultVo vo = new SurveyDeleteResultVo();
+        if (dto != null) {
+            vo.setSuccess(dto.getSuccess());
+            vo.setAnswerCount(dto.getAnswerCount());
+            vo.setMessage(dto.getMessage());
+        }
+        return vo;
     }
 
     /**
@@ -102,6 +122,31 @@ public final class SurveyConverter {
         List<SurveyVersionVo> voList = MapstructUtils.convert(list, SurveyVersionVo.class);
         fill(voList, vo -> vo.setStatusLabel(VersionStatusEnum.labelOf(vo.getStatus())));
         return voList;
+    }
+
+    /**
+     * 问卷版本历史 DTO 列表转 VO 列表（展开版本设置并补充审批/题目/规则信息）
+     */
+    public static List<SurveyVersionHistoryVo> toVersionHistoryVoList(List<SurveyVersionHistoryDto> list) {
+        List<SurveyVersionHistoryVo> result = new ArrayList<>();
+        if (list == null) {
+            return result;
+        }
+        for (SurveyVersionHistoryDto dto : list) {
+            SurveyVersionHistoryVo vo = new SurveyVersionHistoryVo();
+            SurveyVersionVo versionVo = toVersionVo(dto.getVersion());
+            if (versionVo != null) {
+                BeanUtils.copyProperties(versionVo, vo);
+            }
+            vo.setCurrent(dto.getCurrent());
+            vo.setApproverName(dto.getApproverName());
+            vo.setApproveTime(dto.getApproveTime());
+            vo.setSurveyType(dto.getSurveyType());
+            vo.setQuestions(MapstructUtils.convert(dto.getQuestions(), VersionQuestionVo.class));
+            vo.setLogicRules(toLogicRuleVoList(dto.getLogicRules()));
+            result.add(vo);
+        }
+        return result;
     }
 
     /**
@@ -164,11 +209,31 @@ public final class SurveyConverter {
             vo.setSurveyId(dto.getSurveyId());
             vo.setVersionId(dto.getVersionId());
             vo.setVersionNo(dto.getVersionNo());
+            vo.setSuccess(dto.getSuccess());
+            vo.setMessage(dto.getMessage());
             vo.setQuestionCount(dto.getQuestionCount());
             vo.setSourceTemplateId(dto.getSourceTemplateId());
             vo.setSourceTemplateVersionNo(dto.getSourceTemplateVersionNo());
+            vo.setApproval(dto.getApproval() == null ? null : ApprovalConverter.toResultVo(dto.getApproval()));
         }
         return vo;
+    }
+
+    /**
+     * 问卷设计保存入参 VO 转 DTO
+     */
+    public static SurveyDesignSaveDto toDesignSaveDto(SurveyDesignSaveVo vo) {
+        SurveyDesignSaveDto dto = new SurveyDesignSaveDto();
+        if (vo == null) {
+            return dto;
+        }
+        dto.setVersion(toVersionUpdateDto(vo.getVersion()));
+        dto.setQuestions(MapstructUtils.convert(vo.getQuestions(), QuestionSaveDto.class));
+        dto.setLogicRules(toLogicRuleSaveDtoList(vo.getLogicRules()));
+        dto.setTexts(toTextDtoList(vo.getTexts()));
+        dto.setPublish(vo.getPublish());
+        dto.setSubmitNote(vo.getSubmitNote());
+        return dto;
     }
 
     /**
@@ -277,9 +342,11 @@ public final class SurveyConverter {
         if (dto == null) {
             return vo;
         }
+        vo.setSurvey(toVo(dto.getSurvey()));
         vo.setVersion(toVersionVo(dto.getVersion()));
         vo.setQuestions(MapstructUtils.convert(dto.getQuestions(), VersionQuestionVo.class));
         vo.setLogicRules(toLogicRuleVoList(dto.getLogicRules()));
+        vo.setTexts(dto.getTexts() == null ? null : toTextVoList(dto.getTexts()));
         return vo;
     }
 

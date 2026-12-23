@@ -2,17 +2,16 @@ package org.dromara.survey.survey.service;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import org.dromara.common.mybatis.core.page.PageQuery;
-import org.dromara.survey.survey.domain.dto.SurveyCreateResultDto;
+import org.dromara.survey.survey.domain.dto.SurveyDeleteResultDto;
 import org.dromara.survey.survey.domain.dto.SurveyDetailDto;
 import org.dromara.survey.survey.domain.dto.SurveyDto;
 import org.dromara.survey.survey.domain.dto.SurveyQueryDto;
 import org.dromara.survey.survey.domain.dto.SurveySaveDto;
-import org.dromara.survey.survey.domain.dto.SurveyVersionDto;
 
 import java.util.List;
 
 /**
- * 问卷管理 Service（问卷域）
+ * 问卷管理 Service（问卷域：仅维护 survey_info 表）
  * <p>Service 层入参/出参统一使用 DTO，不感知 VO 与 Web 分页封装（TableDataInfo / R）。</p>
  */
 public interface ISurveyService {
@@ -35,29 +34,23 @@ public interface ISurveyService {
     SurveyDetailDto detail(Long id);
 
     /**
-     * 查询问卷详情（含查看版本与题目、逻辑规则）
+     * 查询问卷详情（仅返回最新已审批通过版本的设置、题目与逻辑规则）
      *
      * @param id        问卷ID
-     * @param versionId 查看版本ID（可选；缺省取生效版本，否则取最新版本）
+     * @param versionId 兼容保留参数（详情始终返回最新已审批通过版本）
      * @return 问卷详情 DTO
      */
     SurveyDetailDto detail(Long id, Long versionId);
 
     /**
-     * 查询问卷版本列表（按版本号倒序，排除已删除版本）
+     * 新建问卷基础信息（不创建版本；来源模板信息可选）
      *
-     * @param surveyId 问卷ID
-     * @return 版本 DTO 列表
+     * @param dto                     问卷信息
+     * @param sourceTemplateId        来源模板ID（仅溯源）
+     * @param sourceTemplateVersionNo 来源模板版本号
+     * @return 新建后的问卷 DTO
      */
-    List<SurveyVersionDto> listVersions(Long surveyId);
-
-    /**
-     * 新建问卷（自动创建 V1 草稿版本）
-     *
-     * @param dto 问卷信息与 V1 默认设置
-     * @return 新建结果（问卷ID / 版本ID / 版本号）
-     */
-    SurveyCreateResultDto create(SurveySaveDto dto);
+    SurveyDto createBasic(SurveySaveDto dto, Long sourceTemplateId, Integer sourceTemplateVersionNo);
 
     /**
      * 修改问卷基本信息/审批流
@@ -67,21 +60,52 @@ public interface ISurveyService {
     void update(SurveySaveDto dto);
 
     /**
-     * 软删问卷（进入回收站）；存在生效版本、答卷或审批中实例时拒绝
+     * 软删问卷（进入回收站）；存在应答数据、生效版本或审批中实例时失败并返回结果
      *
      * @param ids 问卷ID集合
+     * @return 删除结果（失败时包含已回收数据数量）
      */
-    void delete(List<Long> ids);
+    SurveyDeleteResultDto delete(List<Long> ids);
 
     /**
-     * 基于任意历史版本（缺省取最新版本）创建新草稿版本：
-     * 深拷贝版本设置、题目关系行（共享 question_id）、逻辑规则、版本级文案
-     *
-     * @param surveyId        问卷ID
-     * @param sourceVersionId 源版本ID，可为空（取最新版本；无历史版本时创建空草稿）
-     * @return 新版本信息
+     * 查询问卷基本信息（不过滤已删除，由调用方按 status 判定）；不存在时抛出异常
      */
-    SurveyCreateResultDto createVersion(Long surveyId, Long sourceVersionId);
+    SurveyDto getBasic(Long surveyId);
+
+    /**
+     * 查询问卷基本信息（不过滤已删除）；不存在时返回 null
+     */
+    SurveyDto findBasic(Long surveyId);
+
+    /**
+     * 刷新问卷已创建的最大版本号
+     */
+    void updateLatestVersionNo(Long surveyId, int latestVersionNo);
+
+    /**
+     * 同步问卷标题（版本标题为最新标题时回写问卷主表）
+     */
+    void updateTitle(Long surveyId, String title);
+
+    /**
+     * 无生效版本时问卷状态置为待审批
+     */
+    void markPendingApprovalIfNoActiveVersion(Long surveyId);
+
+    /**
+     * 无生效版本时问卷状态恢复草稿
+     */
+    void markDraftIfNoActiveVersion(Long surveyId);
+
+    /**
+     * 版本生效：问卷置为已发布并记录生效版本指针
+     */
+    void publishVersion(Long surveyId, Long versionId, Integer versionNo, String title);
+
+    /**
+     * 统计引用指定模板的问卷数
+     */
+    long countBySourceTemplateId(Long templateId);
 
     /**
      * 回收站分页（仅已软删且 30 天内）

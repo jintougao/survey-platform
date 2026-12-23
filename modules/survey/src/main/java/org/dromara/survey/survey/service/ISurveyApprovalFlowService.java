@@ -30,4 +30,12 @@ public interface ISurveyApprovalFlowService {
      * 删除审批流程设置
      */
     void delete(List<Long> ids);
+
+    /**
+     * 解析生效审批流程（优先科室配置，其次全局默认配置）
+     *
+     * @param deptId 科室ID（可空）
+     * @return 审批流程 DTO；无配置时返回 null
+     */
+    ApprovalFlowDto resolveActiveFlow(Long deptId);
 }

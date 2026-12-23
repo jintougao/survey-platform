@@ -85,7 +85,7 @@ public class SurveySaveVo implements Serializable {
     // ---------- 新建问卷时 V1 草稿默认设置 ----------
 
     /**
-     * 版本备注名
+     * 版本备注名（为空时默认生成「系统自动创建版本V{版本号}」）
      */
     @Size(max = 200, message = "版本备注名长度不能超过{max}个字符")
     private String versionName;

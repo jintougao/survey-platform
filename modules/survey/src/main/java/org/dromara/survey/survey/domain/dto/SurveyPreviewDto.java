@@ -15,7 +15,18 @@ public class SurveyPreviewDto implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
+    /**
+     * 问卷基本信息
+     */
+    private SurveyDto survey;
+    /** 版本信息 */
     private SurveyVersionDto version;
+    /** 题目列表 */
     private List<VersionQuestionDto> questions;
+    /** 逻辑规则列表 */
     private List<LogicRuleDto> logicRules;
+    /**
+     * 版本全部翻译（统一视图 bizType 1..8）
+     */
+    private List<SurveyTextDto> texts;
 }

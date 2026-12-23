@@ -24,15 +24,25 @@ public final class QuestionSchemaLabelSupport {
      * 推导题型 schema 中需要提供译文的文案键集合
      */
     public static Set<String> schemaLabelKeys(Question question) {
+        if (question == null) {
+            return new LinkedHashSet<>();
+        }
+        return schemaLabelKeys(question.getQuestionType(), question.getOptionsSchema());
+    }
+
+    /**
+     * 推导题型 schema 中需要提供译文的文案键集合（按题型与契约 JSON）
+     */
+    public static Set<String> schemaLabelKeys(Integer questionType, String optionsSchema) {
         Set<String> keys = new LinkedHashSet<>();
-        if (question == null || question.getQuestionType() == null || StringUtils.isBlank(question.getOptionsSchema())) {
+        if (questionType == null || StringUtils.isBlank(optionsSchema)) {
             return keys;
         }
-        JsonNode schema = JsonSupport.parse(question.getOptionsSchema());
+        JsonNode schema = JsonSupport.parse(optionsSchema);
         if (schema == null) {
             return keys;
         }
-        switch (question.getQuestionType()) {
+        switch (questionType) {
             case 2 -> {
                 // 评分题数值量表 labels（如 {"1":"很不满意","5":"很满意"}）
                 JsonNode labels = schema.get("labels");

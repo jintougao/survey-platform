@@ -125,6 +125,106 @@ public class SurveyVersionDto implements Serializable {
     private String layoutJson;
 
     /**
+     * 最近提审时间
+     */
+    private Date submitApprovalTime;
+
+    /**
+     * 1完全匿名 2半匿名 3可追溯实名
+     */
+    private Integer anonymityLevel;
+
+    /**
+     * 1长期 2周期性 3一次性
+     */
+    private Integer timeMode;
+
+    /**
+     * 1审批通过后开始 2定时开始
+     */
+    private Integer startMode;
+
+    /**
+     * 1周 2月 3季 4年（time_mode=2）
+     */
+    private Integer cycleType;
+
+    /**
+     * 1感谢语 2外链跳转 3医生表扬
+     */
+    private Integer afterSubmitMode;
+
+    /**
+     * 结束页感谢语
+     */
+    private String thanksText;
+
+    /**
+     * 外链地址（仅 http/https）
+     */
+    private String redirectUrl;
+
+    /**
+     * 跳转按钮文案
+     */
+    private String redirectText;
+
+    /**
+     * 跳转倒计时（秒）
+     */
+    private Integer redirectDelaySeconds;
+
+    /**
+     * 允许断点续答
+     */
+    private Integer allowDraft;
+
+    /**
+     * 允许提交后查看已填答案
+     */
+    private Integer allowViewAfterSubmit;
+
+    /**
+     * 1关闭收集前 2三天 3一周 4一月 5无限制（answer_mode=2 时生效）
+     */
+    private Integer modifyWindow;
+
+    /**
+     * 唯一性校验字段 JSON:["outpatient_visit_no",...]
+     */
+    private String uniqueFields;
+
+    /**
+     * 每日提交上限（0=不限）
+     */
+    private Integer dailyLimit;
+
+    /**
+     * 每人总答题上限（0=不限）
+     */
+    private Integer totalLimit;
+
+    /**
+     * 版本级防刷参数 JSON（覆盖全局 survey.rate-limit.*）
+     */
+    private String rateLimitJson;
+
+    /**
+     * 最短合理时长（秒，0=不判定）
+     */
+    private Integer minDurationSeconds;
+
+    /**
+     * 0不自动下发 1审批通过后立即 2定时/条件下发
+     */
+    private Integer autoDispatch;
+
+    /**
+     * 投放默认配置预填 JSON
+     */
+    private String dispatchDefaultJson;
+
+    /**
      * 创建人ID
      */
     private Long creator;

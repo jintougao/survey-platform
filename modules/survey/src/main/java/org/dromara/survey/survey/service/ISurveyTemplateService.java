@@ -2,9 +2,8 @@ package org.dromara.survey.survey.service;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import org.dromara.common.mybatis.core.page.PageQuery;
-import org.dromara.survey.survey.domain.dto.FromTemplateDto;
-import org.dromara.survey.survey.domain.dto.SurveyCreateResultDto;
 import org.dromara.survey.survey.domain.dto.SurveyTemplateDto;
+import org.dromara.survey.survey.domain.dto.SurveyTemplateSnapshotDto;
 import org.dromara.survey.survey.domain.dto.SurveyTemplateVersionCreateDto;
 import org.dromara.survey.survey.domain.dto.SurveyTemplateVersionDto;
 import org.dromara.survey.survey.domain.dto.SurveyTemplateVersionQuestionDto;
@@ -86,8 +85,12 @@ public interface ISurveyTemplateService {
     Long createVersion(Long templateId, SurveyTemplateVersionCreateDto dto);
 
     /**
-     * 引用模板创建问卷（复制模板题目关系行到问卷版本）
+     * 解析并校验可引用的模板版本快照（启用模板 + 启用版本 + 可见性 + 题目可用性），
+     * 返回模板版本布局、题目与逻辑规则，供问卷域创建问卷使用
+     *
+     * @param templateVersionId 模板版本ID
+     * @return 模板版本快照
      */
-    SurveyCreateResultDto fromTemplate(FromTemplateDto dto);
+    SurveyTemplateSnapshotDto resolveSnapshot(Long templateVersionId);
 
 }

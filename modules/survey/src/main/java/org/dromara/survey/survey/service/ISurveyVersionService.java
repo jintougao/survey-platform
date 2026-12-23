@@ -1,14 +1,14 @@
 package org.dromara.survey.survey.service;
 
-import org.dromara.survey.survey.domain.dto.LogicRuleDto;
-import org.dromara.survey.survey.domain.dto.LogicRuleSaveDto;
-import org.dromara.survey.survey.domain.dto.SurveyPreviewDto;
+import org.dromara.survey.survey.domain.dto.SurveyVersionDto;
 import org.dromara.survey.survey.domain.dto.SurveyVersionUpdateDto;
 
+import java.util.Collection;
+import java.util.Date;
 import java.util.List;
 
 /**
- * 问卷版本设置与逻辑规则 Service（问卷域）
+ * 问卷版本 Service（问卷版本域：仅维护 survey_version 表）
  */
 public interface ISurveyVersionService {
 
@@ -16,47 +16,93 @@ public interface ISurveyVersionService {
      * 修改版本设置（仅草稿/已驳回版本可编辑；含语言配置完整性校验）
      *
      * @param dto 版本设置 DTO（id 为版本ID）
+     * @return 更新后的版本 DTO
      */
-    void update(SurveyVersionUpdateDto dto);
+    SurveyVersionDto update(SurveyVersionUpdateDto dto);
 
     /**
-     * 查询版本逻辑规则
-     *
-     * @param versionId 版本ID
-     * @return 规则 DTO 列表（按规则类型、ID 升序）
+     * 查询问卷全部未删除版本（按版本号倒序）
      */
-    List<LogicRuleDto> listLogicRules(Long versionId);
+    List<SurveyVersionDto> listBySurvey(Long surveyId);
 
     /**
-     * 全量保存版本逻辑规则（仅草稿/已驳回版本；配置态冲突校验；同步 logic_flag）
-     *
-     * @param versionId 版本ID
-     * @param rules     规则列表（空列表表示清空）
+     * 查询版本（未删除），不存在时抛出异常
      */
-    void saveLogicRules(Long versionId, List<LogicRuleSaveDto> rules);
+    SurveyVersionDto getVersion(Long versionId);
 
     /**
-     * 提交审批前只读校验（《问卷题目架构设计》§5.2 / §5.16）
-     * <p>校验版本设置（limit_scope=3 须配置 biz_key_type 等）、题目 rule_json 定义期约束、
-     * 以及逻辑规则配置态冲突；不修改数据，不校验译文（译文门禁由提交审批流程单独校验）。</p>
-     *
-     * @param versionId 版本ID
+     * 获取可编辑的版本（仅草稿或已驳回），否则抛出异常
      */
-    void validateForSubmit(Long versionId);
+    SurveyVersionDto getEditableVersion(Long versionId);
 
     /**
-     * 版本详情（版本设置 + 全部未删除题目 + 逻辑规则；设计器加载/编辑回显）
-     *
-     * @param versionId 版本ID
-     * @return 版本详情 DTO
+     * 查询问卷最新已审批通过的版本（生效 / 已被替代 / 已下线中版本号最大者）
      */
-    SurveyPreviewDto detail(Long versionId);
+    SurveyVersionDto findLatestApproved(Long surveyId);
 
     /**
-     * 版本只读预览（版本设置 + 启用题目 + 逻辑规则）
-     *
-     * @param versionId 版本ID
-     * @return 预览 DTO
+     * 批量查询各问卷最新已审批通过的版本（每问卷一条）
      */
-    SurveyPreviewDto preview(Long versionId);
+    List<SurveyVersionDto> listLatestApprovedBySurveyIds(Collection<Long> surveyIds);
+
+    /**
+     * 新建草稿版本行（校验版本设置；状态 / 计数 / 时间由服务端重置）
+     *
+     * @param draft 版本设置（surveyId / versionNo / versionName 等）
+     * @return 新建后的版本 DTO（含 ID）
+     */
+    SurveyVersionDto createDraft(SurveyVersionDto draft);
+
+    /**
+     * 按源版本重置草稿版本设置（保留草稿 ID / 版本号 / 备注名 / 创建信息）
+     *
+     * @param draftId 草稿版本ID
+     * @param source  源版本 DTO
+     */
+    void resetDraftSettings(Long draftId, SurveyVersionDto source);
+
+    /**
+     * 刷新版本题目数冗余
+     */
+    void updateQuestionCount(Long versionId, int questionCount);
+
+    /**
+     * 更新版本语言配置（仅草稿/已驳回版本；调用方负责译文完整性校验）
+     */
+    void updateLangs(Long versionId, Integer defaultLang, List<Integer> supportLangs);
+
+    /**
+     * 提交审批前的版本设置校验（不含题目 / 逻辑规则）
+     */
+    void validateSettingsForSubmit(Long versionId);
+
+    /**
+     * 提交审批：版本置为待审批并记录提审时间
+     */
+    void markPendingApproval(Long versionId, Date submitTime);
+
+    /**
+     * 审批驳回：待审批版本置为已驳回
+     */
+    void markRejectedIfPending(Long versionId);
+
+    /**
+     * 撤回审批：待审批版本恢复草稿
+     */
+    void revertPendingToDraft(Long versionId);
+
+    /**
+     * 审批通过：版本生效并记录生效时间
+     */
+    void activateVersion(Long versionId, Date approvedTime);
+
+    /**
+     * 旧生效版本置为已被替代
+     */
+    void markSuperseded(Long versionId);
+
+    /**
+     * 彻底删除问卷下全部版本行（回收站彻底删除用）
+     */
+    void deleteBySurvey(Long surveyId);
 }

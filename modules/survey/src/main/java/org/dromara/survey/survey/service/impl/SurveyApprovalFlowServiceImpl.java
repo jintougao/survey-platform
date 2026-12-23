@@ -122,6 +122,27 @@ public class SurveyApprovalFlowServiceImpl implements ISurveyApprovalFlowService
     }
 
     /**
+     * 解析生效审批流程（优先科室配置，其次全局默认配置）
+     */
+    @Override
+    public ApprovalFlowDto resolveActiveFlow(Long deptId) {
+        SurveyApprovalFlow flow = null;
+        if (deptId != null) {
+            flow = baseMapper.selectOne(Wrappers.<SurveyApprovalFlow>lambdaQuery()
+                .eq(SurveyApprovalFlow::getDeptId, deptId)
+                .eq(SurveyApprovalFlow::getStatus, 0)
+                .last("limit 1"));
+        }
+        if (flow == null) {
+            flow = baseMapper.selectOne(Wrappers.<SurveyApprovalFlow>lambdaQuery()
+                .isNull(SurveyApprovalFlow::getDeptId)
+                .eq(SurveyApprovalFlow::getStatus, 0)
+                .last("limit 1"));
+        }
+        return flow == null ? null : toDto(flow);
+    }
+
+    /**
      * 校验审批流程配置（审批人类型与取值必填）
      */
     private void validate(ApprovalFlowDto dto) {

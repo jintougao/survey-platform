@@ -4,7 +4,6 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import lombok.RequiredArgsConstructor;
 import org.dromara.common.core.exception.ServiceException;
 import org.dromara.common.core.utils.StringUtils;
-import org.dromara.system.service.ISysDeptService;
 import org.dromara.survey.support.utils.JsonSupport;
 import org.dromara.survey.support.utils.SurveyAuditHelper;
 import org.dromara.survey.survey.domain.Question;
@@ -13,22 +12,21 @@ import org.dromara.survey.survey.domain.SurveyTemplateLogicRule;
 import org.dromara.survey.survey.domain.SurveyTemplateVersion;
 import org.dromara.survey.survey.domain.SurveyTemplateVersionQuestion;
 import org.dromara.survey.survey.domain.enums.QuestionEnableEnum;
-import org.dromara.survey.survey.mapper.QuestionMapper;
 import org.dromara.survey.survey.mapper.SurveyTemplateLogicRuleMapper;
 import org.dromara.survey.survey.mapper.SurveyTemplateMapper;
 import org.dromara.survey.survey.mapper.SurveyTemplateVersionMapper;
 import org.dromara.survey.survey.mapper.SurveyTemplateVersionQuestionMapper;
+import org.dromara.survey.survey.service.ISurveyQuestionService;
 import org.dromara.survey.survey.service.ISurveyTemplateQuestionService;
 import org.dromara.survey.survey.domain.dto.LogicRuleDto;
 import org.dromara.survey.survey.domain.dto.LogicRuleSaveDto;
 import org.dromara.survey.survey.domain.dto.QuestionBatchSaveDto;
 import org.dromara.survey.survey.domain.dto.QuestionBatchSaveResultDto;
+import org.dromara.survey.survey.domain.dto.QuestionContentDto;
 import org.dromara.survey.survey.domain.dto.QuestionSaveDto;
 import org.dromara.survey.survey.domain.dto.QuestionSaveResultDto;
 import org.dromara.survey.survey.domain.dto.SurveyTemplateVersionDto;
 import org.dromara.survey.survey.support.LogicRuleDefinitionSupport;
-import org.dromara.survey.survey.support.QuestionCowSupport;
-import org.dromara.survey.survey.support.QuestionDefinitionValidator;
 import org.dromara.survey.survey.support.QuestionRuleJsonValidator;
 import org.dromara.survey.survey.support.QuestionSaveSupport;
 import org.springframework.stereotype.Service;
@@ -57,10 +55,7 @@ public class SurveyTemplateQuestionServiceImpl implements ISurveyTemplateQuestio
     private final SurveyTemplateVersionMapper templateVersionMapper;
     private final SurveyTemplateVersionQuestionMapper templateQuestionMapper;
     private final SurveyTemplateLogicRuleMapper templateLogicRuleMapper;
-    private final QuestionMapper questionMapper;
-    private final QuestionCowSupport cowSupport;
-    private final ISysDeptService deptService;
-    private final QuestionDefinitionValidator questionDefinitionValidator;
+    private final ISurveyQuestionService questionService;
 
     /**
      * 配置模板题目（保存或更新）：按模板ID定位启用版本（版本ID可空）；id 为空新增，非空修改/排序
@@ -142,29 +137,15 @@ public class SurveyTemplateQuestionServiceImpl implements ISurveyTemplateQuestio
         checkQuestionNoUnique(versionId, dto.getQuestionNo(), null);
         checkQuestionCodeUnique(versionId, dto.getQuestionCode(), null);
 
-        Question question;
-        if (dto.getQuestionId() != null) {
-            question = questionMapper.selectById(dto.getQuestionId());
-            if (question == null || !QuestionEnableEnum.ENABLED.getCode().equals(question.getEnable())) {
-                throw new ServiceException("题目不存在或已停用");
-            }
-            cowSupport.checkVisible(question);
-        } else {
-            questionDefinitionValidator.validateAndNormalize(dto);
-            validateRelatedDept(dto.getRelatedDeptId());
-            question = buildQuestion(dto);
-            question.setEnable(QuestionEnableEnum.ENABLED.getCode());
-            SurveyAuditHelper.fillCreate(question);
-            questionMapper.insert(question);
-        }
+        Long questionId = questionService.resolveQuestionContent(null, dto);
 
         Map<Integer, Integer> typeByNo = loadQuestionNoTypeMap(versionId, null);
         QuestionRuleJsonValidator.validate(dto.getRuleJson(), dto.getQuestionNo(), typeByNo);
 
-        SurveyTemplateVersionQuestion relation = buildRelation(version, dto, question.getId(), dto.getQuestionNo());
+        SurveyTemplateVersionQuestion relation = buildRelation(version, dto, questionId, dto.getQuestionNo());
         SurveyAuditHelper.fillCreate(relation);
         templateQuestionMapper.insert(relation);
-        return buildResult(relation.getId(), question.getId(), relation.getQuestionNo());
+        return buildResult(relation.getId(), questionId, relation.getQuestionNo());
     }
 
     /**
@@ -180,11 +161,6 @@ public class SurveyTemplateQuestionServiceImpl implements ISurveyTemplateQuestio
             || QuestionEnableEnum.DELETED.getCode().equals(relation.getEnable())) {
             throw new ServiceException("模板题目不存在");
         }
-        Question existingQuestion = questionMapper.selectById(relation.getQuestionId());
-        if (existingQuestion == null) {
-            throw new ServiceException("题目内容不存在");
-        }
-
         Integer rawQuestionNo = dto.getQuestionNo() != null ? dto.getQuestionNo() : relation.getQuestionNo();
         if (rawQuestionNo == null || rawQuestionNo < 1) {
             throw new ServiceException("题目序号必须为正整数");
@@ -201,26 +177,7 @@ public class SurveyTemplateQuestionServiceImpl implements ISurveyTemplateQuestio
         QuestionRuleJsonValidator.validate(effectiveRuleJson, finalQuestionNo, typeByNo);
 
         // ---------- 题目库内容：按需更新 / 写时复制 ----------
-        Long finalQuestionId = existingQuestion.getId();
-        if (QuestionSaveSupport.hasContentField(dto)) {
-            QuestionSaveDto candidate = QuestionSaveSupport.buildCandidate(existingQuestion, dto);
-            questionDefinitionValidator.validateAndNormalize(candidate);
-            validateRelatedDept(candidate.getRelatedDeptId());
-            if (QuestionSaveSupport.isContentChanged(existingQuestion, candidate)) {
-                long refCount = cowSupport.countReferences(existingQuestion.getId());
-                if (refCount <= 1) {
-                    QuestionSaveSupport.applyContent(existingQuestion, candidate);
-                    SurveyAuditHelper.fillUpdate(existingQuestion);
-                    questionMapper.updateById(existingQuestion);
-                } else {
-                    // 写时复制：新建题目行（内容/归属/启停/译文整行复制），仅重绑当前模板关系行
-                    Long copiedId = cowSupport.forkQuestion(existingQuestion.getId(),
-                        q -> QuestionSaveSupport.applyContent(q, candidate));
-                    relation.setQuestionId(copiedId);
-                    finalQuestionId = copiedId;
-                }
-            }
-        }
+        Long finalQuestionId = questionService.resolveQuestionContent(relation.getQuestionId(), dto);
 
         // ---------- 卷内关系配置 ----------
         relation.setQuestionNo(finalQuestionNo);
@@ -300,7 +257,7 @@ public class SurveyTemplateQuestionServiceImpl implements ISurveyTemplateQuestio
             refreshTemplateLogicFlags(vid);
         }
         syncTemplateQuestionCount(version.getTemplateId(), vid);
-        cowSupport.deleteUnreferencedQuestions(deletedQuestionIds);
+        questionService.deleteUnreferencedQuestions(deletedQuestionIds);
     }
 
     @Override
@@ -520,7 +477,13 @@ public class SurveyTemplateQuestionServiceImpl implements ISurveyTemplateQuestio
             .map(SurveyTemplateVersionQuestion::getQuestionId).collect(Collectors.toSet());
         Map<Long, Question> questionMap = new HashMap<>();
         if (!questionIds.isEmpty()) {
-            questionMapper.selectBatchIds(questionIds).forEach(q -> questionMap.put(q.getId(), q));
+            for (Map.Entry<Long, QuestionContentDto> entry : questionService.getQuestionContents(questionIds).entrySet()) {
+                Question q = new Question();
+                q.setId(entry.getKey());
+                q.setQuestionType(entry.getValue().getQuestionType());
+                q.setOptions(entry.getValue().getOptions());
+                questionMap.put(entry.getKey(), q);
+            }
         }
         LogicRuleDefinitionSupport.ValidationResult validation =
             LogicRuleDefinitionSupport.validate(relationViews, questionMap, ruleList);
@@ -583,24 +546,6 @@ public class SurveyTemplateQuestionServiceImpl implements ISurveyTemplateQuestio
             throw new ServiceException("仅草稿或启用中的模板版本可编辑");
         }
         return version;
-    }
-
-    /**
-     * 根据保存入参构建题目库实体
-     */
-    private Question buildQuestion(QuestionSaveDto dto) {
-        Question q = new Question();
-        QuestionSaveSupport.applyContent(q, dto);
-        return q;
-    }
-
-    /**
-     * 题目库级关联科室校验：非空时须在机构服务中存在（§5.1.4 A #8）
-     */
-    private void validateRelatedDept(Long relatedDeptId) {
-        if (relatedDeptId != null && deptService.selectDeptById(relatedDeptId) == null) {
-            throw new ServiceException("关联科室不存在");
-        }
     }
 
     /**
@@ -686,7 +631,9 @@ public class SurveyTemplateQuestionServiceImpl implements ISurveyTemplateQuestio
         Set<Long> qids = new HashSet<>();
         relations.forEach(r -> qids.add(r.getQuestionId()));
         Map<Long, Integer> typeById = new HashMap<>();
-        questionMapper.selectBatchIds(qids).forEach(q -> typeById.put(q.getId(), q.getQuestionType()));
+        for (Map.Entry<Long, QuestionContentDto> entry : questionService.getQuestionContents(qids).entrySet()) {
+            typeById.put(entry.getKey(), entry.getValue().getQuestionType());
+        }
         for (SurveyTemplateVersionQuestion rel : relations) {
             Integer type = typeById.get(rel.getQuestionId());
             if (type != null) {

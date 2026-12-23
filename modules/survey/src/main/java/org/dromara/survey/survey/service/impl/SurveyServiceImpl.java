@@ -11,95 +11,51 @@ import org.dromara.common.mybatis.core.page.PageQuery;
 import org.dromara.common.satoken.utils.LoginHelper;
 import org.dromara.survey.support.utils.JsonSupport;
 import org.dromara.survey.support.utils.SurveyAuditHelper;
-import org.dromara.survey.survey.domain.Question;
 import org.dromara.survey.survey.domain.SurveyInfo;
-import org.dromara.survey.survey.domain.SurveyLogicRule;
-import org.dromara.survey.survey.domain.SurveyTemplate;
-import org.dromara.survey.survey.domain.SurveyTemplateLogicRule;
-import org.dromara.survey.survey.domain.SurveyTemplateVersion;
-import org.dromara.survey.survey.domain.SurveyTemplateVersionQuestion;
-import org.dromara.survey.survey.domain.SurveyText;
-import org.dromara.survey.survey.domain.SurveyVersion;
-import org.dromara.survey.survey.domain.SurveyVersionQuestion;
-import org.dromara.survey.survey.domain.enums.QuestionEnableEnum;
-import org.dromara.survey.survey.domain.enums.SurveyLangEnum;
 import org.dromara.survey.survey.domain.enums.SurveyStatusEnum;
-import org.dromara.survey.survey.domain.enums.VersionStatusEnum;
-import org.dromara.survey.survey.mapper.QuestionMapper;
-import org.dromara.survey.survey.mapper.SurveyInfoMapper;
-import org.dromara.survey.survey.mapper.SurveyLogicRuleMapper;
-import org.dromara.survey.survey.mapper.SurveyTemplateLogicRuleMapper;
-import org.dromara.survey.survey.mapper.SurveyTemplateMapper;
-import org.dromara.survey.survey.mapper.SurveyTemplateVersionMapper;
-import org.dromara.survey.survey.mapper.SurveyTemplateVersionQuestionMapper;
-import org.dromara.survey.survey.mapper.SurveyTextMapper;
-import org.dromara.survey.survey.mapper.SurveyVersionMapper;
-import org.dromara.survey.survey.mapper.SurveyVersionQuestionMapper;
-import org.dromara.survey.survey.service.ISurveyQuestionService;
-import org.dromara.survey.survey.service.ISurveyService;
-import org.dromara.survey.survey.service.ISurveyVersionService;
-import org.dromara.survey.survey.domain.dto.QuestionSaveDto;
-import org.dromara.survey.survey.domain.dto.SurveyCreateResultDto;
+import org.dromara.survey.survey.domain.dto.SurveyDeleteResultDto;
 import org.dromara.survey.survey.domain.dto.SurveyDetailDto;
 import org.dromara.survey.survey.domain.dto.SurveyDto;
-import org.dromara.survey.survey.domain.dto.SurveyPreviewDto;
 import org.dromara.survey.survey.domain.dto.SurveyQueryDto;
 import org.dromara.survey.survey.domain.dto.SurveySaveDto;
 import org.dromara.survey.survey.domain.dto.SurveyVersionDto;
-import org.dromara.survey.survey.support.QuestionCowSupport;
-import org.dromara.survey.survey.support.TranslationCompletenessChecker;
-import org.springframework.beans.BeanUtils;
+import org.dromara.survey.survey.mapper.SurveyInfoMapper;
+import org.dromara.survey.survey.service.ISurveyQuestionService;
+import org.dromara.survey.survey.service.ISurveyService;
+import org.dromara.survey.survey.service.ISurveyTextService;
+import org.dromara.survey.survey.service.ISurveyVersionService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
- * 问卷管理 Service 实现（问卷域）
+ * 问卷管理 Service 实现（问卷域：仅维护 survey_info 表）
  */
 @RequiredArgsConstructor
 @Service
 public class SurveyServiceImpl implements ISurveyService {
 
     private final SurveyInfoMapper baseMapper;
-    private final SurveyVersionMapper surveyVersionMapper;
-    private final SurveyVersionQuestionMapper versionQuestionMapper;
-    private final SurveyLogicRuleMapper logicRuleMapper;
-    private final SurveyTextMapper surveyTextMapper;
-    private final SurveyTemplateMapper templateMapper;
-    private final SurveyTemplateVersionMapper templateVersionMapper;
-    private final SurveyTemplateVersionQuestionMapper templateQuestionMapper;
-    private final SurveyTemplateLogicRuleMapper templateLogicRuleMapper;
-    private final QuestionMapper questionMapper;
-    private final QuestionCowSupport cowSupport;
-    private final TranslationCompletenessChecker completenessChecker;
-    private final ISurveyQuestionService surveyQuestionService;
     private final ISurveyVersionService surveyVersionService;
+    private final ISurveyQuestionService surveyQuestionService;
+    private final ISurveyTextService surveyTextService;
 
     /**
      * 分页查询问卷列表
-     *
-     * @param query     查询条件 DTO
-     * @param pageQuery 分页参数
-     * @return 问卷分页（元素为 DTO）
      */
     @Override
     public Page<SurveyDto> page(SurveyQueryDto query, PageQuery pageQuery) {
-        LambdaQueryWrapper<SurveyInfo> lqw = buildQueryWrapper(query);
-        return baseMapper.selectVoPage(pageQuery.build(), lqw);
+        Page<SurveyDto> page = baseMapper.selectVoPage(pageQuery.build(), buildQueryWrapper(query, false));
+        applyLatestApprovedVersion(page.getRecords());
+        return page;
     }
 
     /**
      * 查询问卷详情（含当前生效版本摘要）
-     *
-     * @param id 问卷ID
-     * @return 问卷详情 DTO
      */
     @Override
     public SurveyDetailDto detail(Long id) {
@@ -107,11 +63,7 @@ public class SurveyServiceImpl implements ISurveyService {
     }
 
     /**
-     * 查询问卷详情（含查看版本与题目、逻辑规则）
-     *
-     * @param id        问卷ID
-     * @param versionId 查看版本ID（可选；缺省取生效版本，否则取最新版本）
-     * @return 问卷详情 DTO
+     * 查询问卷详情（问卷基本信息 + 最新已审批通过版本摘要/题目/逻辑规则）
      */
     @Override
     public SurveyDetailDto detail(Long id, Long versionId) {
@@ -120,60 +72,33 @@ public class SurveyServiceImpl implements ISurveyService {
             throw new ServiceException("问卷不存在");
         }
         SurveyDetailDto detail = MapstructUtils.convert(dto, SurveyDetailDto.class);
-        if (dto.getActiveVersionId() != null) {
-            detail.setActiveVersion(surveyVersionMapper.selectVoById(dto.getActiveVersionId()));
-        }
-        SurveyVersion target;
-        if (versionId != null) {
-            target = surveyVersionMapper.selectById(versionId);
-            if (target == null || !id.equals(target.getSurveyId())
-                || VersionStatusEnum.DELETED.getCode().equals(target.getStatus())) {
-                throw new ServiceException("版本不存在");
-            }
-        } else if (dto.getActiveVersionId() != null) {
-            target = surveyVersionMapper.selectById(dto.getActiveVersionId());
-        } else {
-            target = surveyVersionMapper.selectOne(Wrappers.<SurveyVersion>lambdaQuery()
-                .eq(SurveyVersion::getSurveyId, id)
-                .ne(SurveyVersion::getStatus, VersionStatusEnum.DELETED.getCode())
-                .orderByDesc(SurveyVersion::getVersionNo)
-                .last("limit 1"), false);
-        }
+        SurveyVersionDto target = surveyVersionService.findLatestApproved(id);
         if (target != null) {
-            SurveyPreviewDto versionDetail = surveyVersionService.detail(target.getId());
-            detail.setVersion(versionDetail.getVersion());
-            detail.setQuestions(versionDetail.getQuestions());
-            detail.setLogicRules(versionDetail.getLogicRules());
+            // 列表与详情统一以最新已审批通过版本为准，避免草稿/驳回版本覆盖展示内容
+            if (StringUtils.isNotBlank(target.getTitle())) {
+                detail.setTitle(target.getTitle());
+            }
+            detail.setCoverImage(target.getCoverImage());
+            detail.setActiveVersionId(target.getId());
+            detail.setActiveVersionNo(target.getVersionNo());
+            detail.setActiveVersion(target);
+            detail.setVersion(target);
+            detail.setQuestions(surveyQuestionService.listVersionQuestions(target.getId(), true));
+            detail.setLogicRules(surveyQuestionService.listLogicRules(target.getId()));
         }
         return detail;
     }
 
     /**
-     * 查询问卷版本列表
-     *
-     * @param surveyId 问卷ID
-     * @return 版本 DTO 列表
-     */
-    @Override
-    public List<SurveyVersionDto> listVersions(Long surveyId) {
-        LambdaQueryWrapper<SurveyVersion> lqw = Wrappers.lambdaQuery();
-        lqw.eq(SurveyVersion::getSurveyId, surveyId);
-        lqw.ne(SurveyVersion::getStatus, VersionStatusEnum.DELETED.getCode());
-        lqw.orderByDesc(SurveyVersion::getVersionNo);
-        return surveyVersionMapper.selectVoList(lqw);
-    }
-
-    /**
-     * 新建问卷（自动创建 V1 草稿版本；可选模板快照题目 + 批量初始题目）
+     * 新建问卷基础信息（不创建版本；来源模板信息可选）
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public SurveyCreateResultDto create(SurveySaveDto dto) {
+    public SurveyDto createBasic(SurveySaveDto dto, Long sourceTemplateId, Integer sourceTemplateVersionNo) {
+        if (dto == null) {
+            throw new ServiceException("问卷信息不能为空");
+        }
         validateSurveySave(dto);
-        int defaultLang = dto.getDefaultLang() == null ? SurveyLangEnum.ZH_CN.getCode() : dto.getDefaultLang();
-        List<Integer> supportLangs = normalizeSupportLangs(dto.getSupportLangs(), defaultLang);
-        TemplateSnapshot templateSnapshot = resolveTemplateSnapshot(dto.getTemplateVersionId());
-
         SurveyInfo survey = new SurveyInfo();
         applySurveyFields(survey, dto);
         survey.setStatus(SurveyStatusEnum.DRAFT.getCode());
@@ -181,251 +106,11 @@ public class SurveyServiceImpl implements ISurveyService {
         survey.setApprovalRequired(dto.getApprovalRequired() == null ? 1 : dto.getApprovalRequired());
         survey.setSortOrder(dto.getSortOrder() == null ? 0 : dto.getSortOrder());
         survey.setBelongScope(dto.getBelongScope() == null ? 1 : dto.getBelongScope());
-        if (templateSnapshot != null) {
-            survey.setSourceTemplateId(templateSnapshot.template().getId());
-            survey.setSourceTemplateVersionNo(templateSnapshot.version().getVersionNo());
-        }
+        survey.setSourceTemplateId(sourceTemplateId);
+        survey.setSourceTemplateVersionNo(sourceTemplateVersionNo);
         SurveyAuditHelper.fillCreate(survey);
         baseMapper.insert(survey);
-
-        SurveyVersion version = new SurveyVersion();
-        version.setSurveyId(survey.getId());
-        version.setVersionNo(1);
-        version.setVersionName(dto.getVersionName());
-        version.setTitle(dto.getTitle());
-        version.setDescription(dto.getDescription());
-        version.setCoverImage(dto.getCoverImage());
-        version.setStatus(VersionStatusEnum.DRAFT.getCode());
-        version.setAnonymous(dto.getAnonymous() == null ? 0 : dto.getAnonymous());
-        version.setOneResponse(dto.getOneResponse() == null ? 1 : dto.getOneResponse());
-        version.setLimitScope(dto.getLimitScope() == null ? 1 : dto.getLimitScope());
-        version.setAnswerMode(dto.getAnswerMode() == null ? 1 : dto.getAnswerMode());
-        version.setBizKeyType(dto.getBizKeyType() == null ? 0 : dto.getBizKeyType());
-        version.setStartTime(dto.getStartTime());
-        version.setEndTime(dto.getEndTime());
-        version.setQuestionCount(0);
-        version.setSubmitCount(0);
-        version.setAnonymityLevel(2);
-        version.setTimeMode(1);
-        version.setStartMode(1);
-        version.setAfterSubmitMode(1);
-        version.setRedirectDelaySeconds(3);
-        version.setAllowDraft(1);
-        version.setAllowViewAfterSubmit(0);
-        version.setDailyLimit(0);
-        version.setTotalLimit(0);
-        version.setMinDurationSeconds(0);
-        version.setAutoDispatch(0);
-        version.setDefaultLang(defaultLang);
-        version.setSupportLangs(supportLangs);
-        SurveyAuditHelper.fillCreate(version);
-        validateVersionSettings(version);
-        surveyVersionMapper.insert(version);
-
-        if (templateSnapshot != null) {
-            Map<Long, Long> relationIdMap = copyTemplateQuestions(templateSnapshot, survey.getId(), version);
-            copyTemplateLogicRules(templateSnapshot.version().getId(), survey.getId(), version, relationIdMap);
-            if (templateSnapshot.version().getLayoutJson() != null) {
-                version.setLayoutJson(templateSnapshot.version().getLayoutJson());
-            }
-        }
-        insertInitialQuestions(version, dto.getQuestions());
-
-        long questionCount = versionQuestionMapper.selectCount(Wrappers.<SurveyVersionQuestion>lambdaQuery()
-            .eq(SurveyVersionQuestion::getVersionId, version.getId())
-            .eq(SurveyVersionQuestion::getEnable, QuestionEnableEnum.ENABLED.getCode()));
-        version.setQuestionCount((int) questionCount);
-        surveyVersionMapper.updateById(version);
-        if (templateSnapshot != null || (dto.getQuestions() != null && !dto.getQuestions().isEmpty())) {
-            completenessChecker.validate(version.getId(), version.getSupportLangs());
-        }
-
-        SurveyCreateResultDto result = buildCreateResult(survey.getId(), version);
-        result.setQuestionCount((int) questionCount);
-        if (templateSnapshot != null) {
-            result.setSourceTemplateId(templateSnapshot.template().getId());
-            result.setSourceTemplateVersionNo(templateSnapshot.version().getVersionNo());
-        }
-        return result;
-    }
-
-    /**
-     * 解析并校验模板快照（启用模板 + 启用模板版本 + 可见性；校验模板题目库行存在且启用/可见）
-     */
-    private TemplateSnapshot resolveTemplateSnapshot(Long templateVersionId) {
-        if (templateVersionId == null) {
-            return null;
-        }
-        SurveyTemplateVersion version = templateVersionMapper.selectById(templateVersionId);
-        if (version == null || Integer.valueOf(9).equals(version.getStatus())) {
-            throw new ServiceException("模板版本不存在");
-        }
-        if (!Integer.valueOf(1).equals(version.getStatus())) {
-            throw new ServiceException("仅可引用已启用的模板版本");
-        }
-        SurveyTemplate template = templateMapper.selectById(version.getTemplateId());
-        if (template == null || Integer.valueOf(9).equals(template.getStatus())
-            || Integer.valueOf(2).equals(template.getStatus())) {
-            throw new ServiceException("模板已停用或删除");
-        }
-        Long userId = LoginHelper.getUserId();
-        Long userDeptId = LoginHelper.getDeptId();
-        boolean permitted = Integer.valueOf(1).equals(template.getIsPublic())
-            || (userId != null && userId.equals(template.getCreator()))
-            || (userDeptId != null && userDeptId.equals(template.getDeptId()));
-        if (!permitted) {
-            throw new ServiceException("无权使用该模板");
-        }
-        List<SurveyTemplateVersionQuestion> templateQuestions = templateQuestionMapper.selectList(
-            Wrappers.<SurveyTemplateVersionQuestion>lambdaQuery()
-                .eq(SurveyTemplateVersionQuestion::getVersionId, version.getId())
-                .eq(SurveyTemplateVersionQuestion::getEnable, QuestionEnableEnum.ENABLED.getCode())
-                .orderByAsc(SurveyTemplateVersionQuestion::getSortOrder)
-                .orderByAsc(SurveyTemplateVersionQuestion::getQuestionNo));
-        if (!templateQuestions.isEmpty()) {
-            Set<Long> questionIds = new HashSet<>();
-            templateQuestions.forEach(tq -> questionIds.add(tq.getQuestionId()));
-            Map<Long, Question> questionMap = new HashMap<>();
-            questionMapper.selectBatchIds(questionIds).forEach(q -> questionMap.put(q.getId(), q));
-            for (SurveyTemplateVersionQuestion tq : templateQuestions) {
-                Question q = questionMap.get(tq.getQuestionId());
-                if (q == null || !QuestionEnableEnum.ENABLED.getCode().equals(q.getEnable())) {
-                    throw new ServiceException("模板题目不存在或已停用: 第" + tq.getQuestionNo() + "题");
-                }
-                cowSupport.checkVisible(q);
-            }
-        }
-        return new TemplateSnapshot(template, version, templateQuestions);
-    }
-
-    /**
-     * 模板快照：复制模板版本题目关系行，并为每道题新建题目库行（重新插入题目表，含译文复制）；
-     * 题目级逻辑关系（ruleJson / logicFlag）随关系行一并复制。
-     *
-     * @return 旧模板题目关系ID → 新问卷版本题目ID 映射（用于模板逻辑规则重映射）
-     */
-    private Map<Long, Long> copyTemplateQuestions(TemplateSnapshot snapshot, Long surveyId, SurveyVersion version) {
-        int defaultNo = 1;
-        Map<Long, Long> relationIdMap = new HashMap<>();
-        for (SurveyTemplateVersionQuestion tq : snapshot.questions()) {
-            // 克隆题目库行：问卷与模板仅通过模板ID（source_template_id）管理，后续问卷增删改题目不影响模板
-            Long clonedQuestionId = cowSupport.forkQuestion(tq.getQuestionId());
-            SurveyVersionQuestion relation = new SurveyVersionQuestion();
-            relation.setSurveyId(surveyId);
-            relation.setVersionId(version.getId());
-            relation.setVersionNo(version.getVersionNo());
-            relation.setQuestionId(clonedQuestionId);
-            relation.setQuestionNo(tq.getQuestionNo() != null ? tq.getQuestionNo() : defaultNo);
-            relation.setQuestionCode(tq.getQuestionCode());
-            relation.setRequired(tq.getRequired());
-            relation.setRuleJson(tq.getRuleJson());
-            relation.setLogicFlag(tq.getLogicFlag() == null ? 0 : tq.getLogicFlag());
-            relation.setReminderText(tq.getReminderText());
-            relation.setRelatedDepts(tq.getRelatedDepts());
-            relation.setDeptId(tq.getDeptId());
-            relation.setDeptName(tq.getDeptName());
-            relation.setSortOrder(tq.getSortOrder());
-            relation.setEnable(QuestionEnableEnum.ENABLED.getCode());
-            SurveyAuditHelper.fillCreate(relation);
-            versionQuestionMapper.insert(relation);
-            relationIdMap.put(tq.getId(), relation.getId());
-            defaultNo++;
-        }
-        return relationIdMap;
-    }
-
-    /**
-     * 带出模板逻辑规则（跳题 / 选项关联 / 题目关联），按新旧关系ID重映射写入问卷逻辑规则表
-     */
-    private void copyTemplateLogicRules(Long templateVersionId, Long surveyId, SurveyVersion version,
-                                        Map<Long, Long> relationIdMap) {
-        List<SurveyTemplateLogicRule> rules = templateLogicRuleMapper.selectList(
-            Wrappers.<SurveyTemplateLogicRule>lambdaQuery()
-                .eq(SurveyTemplateLogicRule::getVersionId, templateVersionId)
-                .orderByAsc(SurveyTemplateLogicRule::getRuleType)
-                .orderByAsc(SurveyTemplateLogicRule::getSrcQuestionNo)
-                .orderByAsc(SurveyTemplateLogicRule::getId));
-        Set<Long> affected = new HashSet<>();
-        for (SurveyTemplateLogicRule rule : rules) {
-            Long newSrc = relationIdMap.get(rule.getSrcQuestionId());
-            if (newSrc == null) {
-                // 模板快照只复制启用题目；规则引用停用/未复制题目的规则跳过，避免整卷无法创建
-                continue;
-            }
-            Long newTarget = null;
-            if (rule.getTargetQuestionId() != null) {
-                newTarget = relationIdMap.get(rule.getTargetQuestionId());
-                if (newTarget == null) {
-                    continue;
-                }
-            }
-            affected.add(newSrc);
-            if (newTarget != null) {
-                affected.add(newTarget);
-            }
-            SurveyLogicRule copied = new SurveyLogicRule();
-            copied.setSurveyId(surveyId);
-            copied.setVersionId(version.getId());
-            copied.setVersionNo(version.getVersionNo());
-            copied.setRuleType(rule.getRuleType());
-            copied.setRuleName(rule.getRuleName());
-            copied.setSrcQuestionId(newSrc);
-            copied.setSrcQuestionNo(rule.getSrcQuestionNo());
-            copied.setSrcOptionKeys(rule.getSrcOptionKeys());
-            copied.setTargetQuestionId(newTarget);
-            copied.setTargetQuestionNo(rule.getTargetQuestionNo());
-            copied.setJumpEndFlag(rule.getJumpEndFlag());
-            SurveyAuditHelper.fillCreate(copied);
-            logicRuleMapper.insert(copied);
-        }
-        if (!affected.isEmpty()) {
-            versionQuestionMapper.update(null, Wrappers.<SurveyVersionQuestion>lambdaUpdate()
-                .set(SurveyVersionQuestion::getLogicFlag, 1)
-                .eq(SurveyVersionQuestion::getVersionId, version.getId())
-                .in(SurveyVersionQuestion::getId, affected));
-        }
-    }
-
-    /**
-     * 批量新增初始题目（模板快照题之后追加；题目间逻辑规则不在创建入参中）
-     */
-    private void insertInitialQuestions(SurveyVersion version, List<QuestionSaveDto> questions) {
-        if (questions == null || questions.isEmpty()) {
-            return;
-        }
-        int maxNo = 0;
-        List<SurveyVersionQuestion> existing = versionQuestionMapper.selectList(
-            Wrappers.<SurveyVersionQuestion>lambdaQuery()
-                .eq(SurveyVersionQuestion::getVersionId, version.getId())
-                .ne(SurveyVersionQuestion::getEnable, QuestionEnableEnum.DELETED.getCode()));
-        for (SurveyVersionQuestion relation : existing) {
-            if (relation.getQuestionNo() != null) {
-                maxNo = Math.max(maxNo, relation.getQuestionNo());
-            }
-        }
-        for (int i = 0; i < questions.size(); i++) {
-            QuestionSaveDto question = questions.get(i);
-            int order = i + 1;
-            if (question == null) {
-                throw new ServiceException("第" + order + "个初始题目不能为空");
-            }
-            question.setId(null);
-            if (question.getQuestionNo() == null) {
-                maxNo += 1;
-                question.setQuestionNo(maxNo);
-            } else {
-                maxNo = Math.max(maxNo, question.getQuestionNo());
-            }
-            try {
-                surveyQuestionService.saveOrUpdate(version.getId(), question);
-            } catch (ServiceException e) {
-                throw new ServiceException("第" + order + "个初始题目：" + e.getMessage());
-            }
-        }
-    }
-
-    private record TemplateSnapshot(SurveyTemplate template, SurveyTemplateVersion version,
-                                    List<SurveyTemplateVersionQuestion> questions) {
+        return MapstructUtils.convert(survey, SurveyDto.class);
     }
 
     /**
@@ -454,210 +139,209 @@ public class SurveyServiceImpl implements ISurveyService {
     }
 
     /**
-     * 软删问卷（进入回收站）
+     * 软删问卷（进入回收站）；存在应答数据、生效版本或审批中实例时返回失败结果
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void delete(List<Long> ids) {
+    public SurveyDeleteResultDto delete(List<Long> ids) {
         if (ids == null || ids.isEmpty()) {
-            throw new ServiceException("问卷ID不能为空");
+            return deleteFail(0L, "问卷ID不能为空");
         }
+        List<SurveyInfo> targets = new ArrayList<>();
         for (Long id : ids) {
             SurveyInfo survey = baseMapper.selectById(id);
             if (survey == null || SurveyStatusEnum.DELETED.getCode().equals(survey.getStatus())) {
                 continue;
             }
+            targets.add(survey);
+        }
+        if (targets.isEmpty()) {
+            return deleteSuccess();
+        }
+        // 先校验全部目标再执行软删，失败时不产生部分删除
+        long totalAnswers = 0L;
+        for (SurveyInfo survey : targets) {
+            totalAnswers += baseMapper.countAnswers(survey.getId());
+        }
+        if (totalAnswers > 0) {
+            return deleteFail(totalAnswers, "这份问卷已回收" + totalAnswers
+                + "份数据，不能删除。如需停止使用，请改为结束问卷或停止收集。");
+        }
+        for (SurveyInfo survey : targets) {
             if (survey.getActiveVersionId() != null) {
-                throw new ServiceException("问卷存在生效版本，请先下线，历史答卷需保留");
+                return deleteFail(0L, "问卷存在生效版本，请先下线，历史答卷需保留");
             }
-            if (baseMapper.countAnswers(id) > 0) {
-                throw new ServiceException("问卷存在答卷，请先下线，历史答卷需保留");
+            if (baseMapper.countPendingApprovals(survey.getId()) > 0) {
+                return deleteFail(0L, "问卷存在审批中实例，无法删除");
             }
-            if (baseMapper.countPendingApprovals(id) > 0) {
-                throw new ServiceException("问卷存在审批中实例，无法删除");
-            }
+        }
+        for (SurveyInfo survey : targets) {
             survey.setStatus(SurveyStatusEnum.DELETED.getCode());
             survey.setDelTime(new java.util.Date());
             survey.setDelBy(LoginHelper.getUserId());
             SurveyAuditHelper.fillUpdate(survey);
             baseMapper.updateById(survey);
         }
+        return deleteSuccess();
     }
 
     /**
-     * 基于任意历史版本创建新草稿版本（版本复制）
+     * 构造问卷删除成功结果
+     */
+    private SurveyDeleteResultDto deleteSuccess() {
+        SurveyDeleteResultDto result = new SurveyDeleteResultDto();
+        result.setSuccess(true);
+        result.setAnswerCount(0L);
+        return result;
+    }
+
+    /**
+     * 构造问卷删除失败结果
+     */
+    private SurveyDeleteResultDto deleteFail(long answerCount, String message) {
+        SurveyDeleteResultDto result = new SurveyDeleteResultDto();
+        result.setSuccess(false);
+        result.setAnswerCount(answerCount);
+        result.setMessage(message);
+        return result;
+    }
+
+    /**
+     * 查询问卷基本信息（不过滤已删除，由调用方按 status 判定）；不存在时抛出异常
      */
     @Override
-    @Transactional(rollbackFor = Exception.class)
-    public SurveyCreateResultDto createVersion(Long surveyId, Long sourceVersionId) {
-        SurveyInfo survey = baseMapper.selectById(surveyId);
-        if (survey == null || SurveyStatusEnum.DELETED.getCode().equals(survey.getStatus())) {
+    public SurveyDto getBasic(Long surveyId) {
+        SurveyDto dto = findBasic(surveyId);
+        if (dto == null) {
             throw new ServiceException("问卷不存在");
         }
-        SurveyVersion source;
-        if (sourceVersionId != null) {
-            source = surveyVersionMapper.selectById(sourceVersionId);
-            if (source == null || !surveyId.equals(source.getSurveyId())
-                || VersionStatusEnum.DELETED.getCode().equals(source.getStatus())) {
-                throw new ServiceException("源版本不存在");
-            }
-        } else {
-            source = surveyVersionMapper.selectOne(Wrappers.<SurveyVersion>lambdaQuery()
-                .eq(SurveyVersion::getSurveyId, surveyId)
-                .ne(SurveyVersion::getStatus, VersionStatusEnum.DELETED.getCode())
-                .orderByDesc(SurveyVersion::getVersionNo)
-                .last("limit 1"), false);
+        return dto;
+    }
+
+    /**
+     * 查询问卷基本信息（不过滤已删除）；不存在时返回 null
+     */
+    @Override
+    public SurveyDto findBasic(Long surveyId) {
+        if (surveyId == null) {
+            return null;
         }
+        return baseMapper.selectVoById(surveyId);
+    }
 
-        int nextVersionNo = (survey.getLatestVersionNo() == null ? 0 : survey.getLatestVersionNo()) + 1;
-        SurveyVersion version = new SurveyVersion();
-        if (source != null) {
-            BeanUtils.copyProperties(source, version);
-        } else {
-            version.setTitle(survey.getTitle());
-            version.setCoverImage(survey.getCoverImage());
-            version.setAnonymous(0);
-            version.setOneResponse(1);
-            version.setLimitScope(1);
-            version.setAnswerMode(1);
-            version.setBizKeyType(0);
-            version.setAnonymityLevel(2);
-            version.setTimeMode(1);
-            version.setStartMode(1);
-            version.setAfterSubmitMode(1);
-            version.setRedirectDelaySeconds(3);
-            version.setAllowDraft(1);
-            version.setAllowViewAfterSubmit(0);
-            version.setDailyLimit(0);
-            version.setTotalLimit(0);
-            version.setMinDurationSeconds(0);
-            version.setAutoDispatch(0);
-            version.setDefaultLang(SurveyLangEnum.ZH_CN.getCode());
-            version.setSupportLangs(List.of(SurveyLangEnum.ZH_CN.getCode()));
+    /**
+     * 刷新问卷已创建的最大版本号
+     */
+    @Override
+    public void updateLatestVersionNo(Long surveyId, int latestVersionNo) {
+        SurveyInfo survey = baseMapper.selectById(surveyId);
+        if (survey == null) {
+            return;
         }
-        version.setId(null);
-        version.setSurveyId(surveyId);
-        version.setSupportLangs(version.getSupportLangs() == null ? null : new ArrayList<>(version.getSupportLangs()));
-        version.setVersionNo(nextVersionNo);
-        version.setStatus(VersionStatusEnum.DRAFT.getCode());
-        version.setQuestionCount(0);
-        version.setSubmitCount(0);
-        version.setSubmitApprovalTime(null);
-        version.setApprovedTime(null);
-        SurveyAuditHelper.fillCreate(version);
-        surveyVersionMapper.insert(version);
-
-        if (source != null) {
-            Map<Long, Long> relationIdMap = copyRelationsAndRules(source, version, surveyId);
-            copySurveyTexts(source, version, surveyId, relationIdMap);
-        }
-
-        long enabledCount = versionQuestionMapper.selectCount(Wrappers.<SurveyVersionQuestion>lambdaQuery()
-            .eq(SurveyVersionQuestion::getVersionId, version.getId())
-            .eq(SurveyVersionQuestion::getEnable, QuestionEnableEnum.ENABLED.getCode()));
-        version.setQuestionCount((int) enabledCount);
-        surveyVersionMapper.updateById(version);
-
-        survey.setLatestVersionNo(nextVersionNo);
+        survey.setLatestVersionNo(latestVersionNo);
         SurveyAuditHelper.fillUpdate(survey);
         baseMapper.updateById(survey);
-
-        return buildCreateResult(surveyId, version);
     }
 
     /**
-     * 复制版本题目关系行与逻辑规则，返回 旧关系ID → 新关系ID 映射
+     * 同步问卷标题（版本标题为最新标题时回写问卷主表）
      */
-    private Map<Long, Long> copyRelationsAndRules(SurveyVersion source, SurveyVersion target, Long surveyId) {
-        List<SurveyVersionQuestion> sourceRelations = versionQuestionMapper.selectList(
-            Wrappers.<SurveyVersionQuestion>lambdaQuery()
-                .eq(SurveyVersionQuestion::getVersionId, source.getId())
-                .ne(SurveyVersionQuestion::getEnable, QuestionEnableEnum.DELETED.getCode())
-                .orderByAsc(SurveyVersionQuestion::getSortOrder)
-                .orderByAsc(SurveyVersionQuestion::getQuestionNo));
-        Map<Long, Long> relationIdMap = new HashMap<>();
-        for (SurveyVersionQuestion sourceRel : sourceRelations) {
-            SurveyVersionQuestion copied = new SurveyVersionQuestion();
-            BeanUtils.copyProperties(sourceRel, copied);
-            copied.setId(null);
-            copied.setSurveyId(surveyId);
-            copied.setVersionId(target.getId());
-            copied.setVersionNo(target.getVersionNo());
-            SurveyAuditHelper.fillCreate(copied);
-            versionQuestionMapper.insert(copied);
-            relationIdMap.put(sourceRel.getId(), copied.getId());
+    @Override
+    public void updateTitle(Long surveyId, String title) {
+        SurveyInfo survey = baseMapper.selectById(surveyId);
+        if (survey == null) {
+            return;
         }
-
-        List<SurveyLogicRule> sourceRules = logicRuleMapper.selectList(
-            Wrappers.<SurveyLogicRule>lambdaQuery().eq(SurveyLogicRule::getVersionId, source.getId()));
-        for (SurveyLogicRule sourceRule : sourceRules) {
-            Long newSrc = relationIdMap.get(sourceRule.getSrcQuestionId());
-            if (newSrc == null) {
-                throw new ServiceException("逻辑规则引用的题目不存在");
-            }
-            Long newTarget = null;
-            if (sourceRule.getTargetQuestionId() != null) {
-                newTarget = relationIdMap.get(sourceRule.getTargetQuestionId());
-                if (newTarget == null) {
-                    throw new ServiceException("逻辑规则引用的题目不存在");
-                }
-            }
-            SurveyLogicRule copied = new SurveyLogicRule();
-            BeanUtils.copyProperties(sourceRule, copied);
-            copied.setId(null);
-            copied.setSurveyId(surveyId);
-            copied.setVersionId(target.getId());
-            copied.setVersionNo(target.getVersionNo());
-            copied.setSrcQuestionId(newSrc);
-            copied.setTargetQuestionId(newTarget);
-            SurveyAuditHelper.fillCreate(copied);
-            logicRuleMapper.insert(copied);
-        }
-        return relationIdMap;
+        survey.setTitle(title);
+        SurveyAuditHelper.fillUpdate(survey);
+        baseMapper.updateById(survey);
     }
 
     /**
-     * 深拷贝版本级文案并重映射 biz_id
+     * 无生效版本时问卷状态置为待审批
      */
-    private void copySurveyTexts(SurveyVersion source, SurveyVersion target, Long surveyId,
-                                 Map<Long, Long> relationIdMap) {
-        List<SurveyText> sourceTexts = surveyTextMapper.selectList(
-            Wrappers.<SurveyText>lambdaQuery().eq(SurveyText::getVersionId, source.getId()));
-        for (SurveyText sourceText : sourceTexts) {
-            SurveyText copied = new SurveyText();
-            BeanUtils.copyProperties(sourceText, copied);
-            copied.setId(null);
-            copied.setSurveyId(surveyId);
-            copied.setVersionId(target.getId());
-            int bizType = sourceText.getBizType() == null ? 0 : sourceText.getBizType();
-            if (bizType == 1 || bizType == 2) {
-                copied.setBizId(surveyId);
-            } else if (bizType == 7 || bizType == 8) {
-                copied.setBizId(target.getId());
-            } else if (bizType == 6) {
-                Long mapped = relationIdMap.get(sourceText.getBizId());
-                if (mapped == null) {
-                    // biz_type=6 引用的是被删除/不存在的关系行，跳过脏数据
-                    continue;
-                }
-                copied.setBizId(mapped);
-            } else {
+    @Override
+    public void markPendingApprovalIfNoActiveVersion(Long surveyId) {
+        SurveyInfo survey = baseMapper.selectById(surveyId);
+        if (survey == null || survey.getActiveVersionId() != null) {
+            return;
+        }
+        survey.setStatus(SurveyStatusEnum.PENDING_APPROVAL.getCode());
+        SurveyAuditHelper.fillUpdate(survey);
+        baseMapper.updateById(survey);
+    }
+
+    /**
+     * 无生效版本时问卷状态恢复草稿
+     */
+    @Override
+    public void markDraftIfNoActiveVersion(Long surveyId) {
+        SurveyInfo survey = baseMapper.selectById(surveyId);
+        if (survey == null || survey.getActiveVersionId() != null) {
+            return;
+        }
+        survey.setStatus(SurveyStatusEnum.DRAFT.getCode());
+        SurveyAuditHelper.fillUpdate(survey);
+        baseMapper.updateById(survey);
+    }
+
+    /**
+     * 版本生效：问卷置为已发布并记录生效版本指针
+     */
+    @Override
+    public void publishVersion(Long surveyId, Long versionId, Integer versionNo, String title) {
+        SurveyInfo survey = baseMapper.selectById(surveyId);
+        if (survey == null) {
+            return;
+        }
+        survey.setActiveVersionId(versionId);
+        survey.setActiveVersionNo(versionNo);
+        survey.setStatus(SurveyStatusEnum.PUBLISHED.getCode());
+        if (StringUtils.isNotBlank(title)) {
+            survey.setTitle(title);
+        }
+        SurveyAuditHelper.fillUpdate(survey);
+        baseMapper.updateById(survey);
+    }
+
+    /**
+     * 统计引用指定模板的问卷数
+     */
+    @Override
+    public long countBySourceTemplateId(Long templateId) {
+        return baseMapper.selectCount(Wrappers.<SurveyInfo>lambdaQuery()
+            .eq(SurveyInfo::getSourceTemplateId, templateId));
+    }
+
+    /**
+     * 将分页列表项替换为最新已审批通过版本的标题/封面/生效版本标识
+     */
+    private void applyLatestApprovedVersion(List<SurveyDto> records) {
+        if (records == null || records.isEmpty()) {
+            return;
+        }
+        List<Long> surveyIds = new ArrayList<>();
+        for (SurveyDto dto : records) {
+            if (dto.getId() != null) {
+                surveyIds.add(dto.getId());
+            }
+        }
+        Map<Long, SurveyVersionDto> approvedVersions = new HashMap<>();
+        for (SurveyVersionDto version : surveyVersionService.listLatestApprovedBySurveyIds(surveyIds)) {
+            approvedVersions.putIfAbsent(version.getSurveyId(), version);
+        }
+        for (SurveyDto dto : records) {
+            SurveyVersionDto version = approvedVersions.get(dto.getId());
+            if (version == null) {
                 continue;
             }
-            SurveyAuditHelper.fillCreate(copied);
-            surveyTextMapper.insert(copied);
+            if (StringUtils.isNotBlank(version.getTitle())) {
+                dto.setTitle(version.getTitle());
+            }
+            dto.setCoverImage(version.getCoverImage());
+            dto.setActiveVersionId(version.getId());
+            dto.setActiveVersionNo(version.getVersionNo());
         }
-    }
-
-    /**
-     * 构造新建问卷/版本结果
-     */
-    private SurveyCreateResultDto buildCreateResult(Long surveyId, SurveyVersion version) {
-        SurveyCreateResultDto result = new SurveyCreateResultDto();
-        result.setSurveyId(surveyId);
-        result.setVersionId(version.getId());
-        result.setVersionNo(version.getVersionNo());
-        return result;
     }
 
     /**
@@ -676,57 +360,6 @@ public class SurveyServiceImpl implements ISurveyService {
         if (dto.getBelongScope() != null && dto.getBelongScope() != 1 && dto.getBelongScope() != 2) {
             throw new ServiceException("问卷可见范围非法");
         }
-    }
-
-    /**
-     * 归一化支持语言集合（去重、合法性、必须包含默认语言）
-     */
-    private List<Integer> normalizeSupportLangs(List<Integer> supportLangs, int defaultLang) {
-        SurveyLangEnum.of(defaultLang);
-        Set<Integer> set = new LinkedHashSet<>();
-        if (supportLangs != null) {
-            supportLangs.forEach(SurveyLangEnum::of);
-            set.addAll(supportLangs);
-        }
-        set.add(defaultLang);
-        return new ArrayList<>(set);
-    }
-
-    /**
-     * 校验版本设置（限制范围、业务标识、答卷模式等）
-     */
-    private void validateVersionSettings(SurveyVersion version) {
-        Integer limitScope = version.getLimitScope();
-        if (limitScope == null || limitScope < 1 || limitScope > 4) {
-            throw new ServiceException("限制范围非法");
-        }
-        if (limitScope == 3 && (version.getBizKeyType() == null || version.getBizKeyType() == 0)) {
-            throw new ServiceException("按就诊批次限制时必须配置业务标识类型");
-        }
-        if (version.getBizKeyType() == null || version.getBizKeyType() < 0 || version.getBizKeyType() > 4) {
-            throw new ServiceException("业务标识类型非法");
-        }
-        if (version.getAnswerMode() == null || (version.getAnswerMode() != 1 && version.getAnswerMode() != 2)) {
-            throw new ServiceException("答卷模式非法");
-        }
-        if (version.getOneResponse() == null || (version.getOneResponse() != 0 && version.getOneResponse() != 1)) {
-            throw new ServiceException("一人一次设置非法");
-        }
-        if (version.getAnonymous() == null || (version.getAnonymous() != 0 && version.getAnonymous() != 1)) {
-            throw new ServiceException("匿名设置非法");
-        }
-        if (version.getDefaultLang() == null) {
-            version.setDefaultLang(SurveyLangEnum.ZH_CN.getCode());
-        }
-        SurveyLangEnum.of(version.getDefaultLang());
-        if (version.getSupportLangs() == null || version.getSupportLangs().isEmpty()) {
-            version.setSupportLangs(List.of(version.getDefaultLang()));
-        }
-        if (new HashSet<>(version.getSupportLangs()).size() != version.getSupportLangs().size()
-            || !version.getSupportLangs().contains(version.getDefaultLang())) {
-            throw new ServiceException("语言配置非法（须为合法枚举码且 supportLangs 含 defaultLang）");
-        }
-        version.getSupportLangs().forEach(SurveyLangEnum::of);
     }
 
     /**
@@ -750,23 +383,9 @@ public class SurveyServiceImpl implements ISurveyService {
      */
     @Override
     public Page<SurveyDto> recyclePage(SurveyQueryDto query, PageQuery pageQuery) {
-        return baseMapper.selectVoPage(pageQuery.build(), buildRecycleQueryWrapper(query));
-    }
-
-    /**
-     * 构建回收站查询条件（仅已软删数据）
-     */
-    private LambdaQueryWrapper<SurveyInfo> buildRecycleQueryWrapper(SurveyQueryDto query) {
-        LambdaQueryWrapper<SurveyInfo> lqw = Wrappers.lambdaQuery();
-        lqw.eq(SurveyInfo::getStatus, SurveyStatusEnum.DELETED.getCode());
-        if (query != null) {
-            lqw.like(StringUtils.isNotBlank(query.getTitle()), SurveyInfo::getTitle, query.getTitle());
-            lqw.eq(query.getSurveyType() != null, SurveyInfo::getSurveyType, query.getSurveyType());
-            lqw.eq(query.getBelongScope() != null, SurveyInfo::getBelongScope, query.getBelongScope());
-            lqw.eq(query.getDeptId() != null, SurveyInfo::getDeptId, query.getDeptId());
-        }
-        lqw.orderByDesc(SurveyInfo::getDelTime);
-        return lqw;
+        Page<SurveyDto> page = baseMapper.selectVoPage(pageQuery.build(), buildQueryWrapper(query, true));
+        applyLatestApprovedVersion(page.getRecords());
+        return page;
     }
 
     /**
@@ -808,36 +427,56 @@ public class SurveyServiceImpl implements ISurveyService {
             if (StringUtils.isBlank(confirmTitle) || !confirmTitle.equals(survey.getTitle())) {
                 throw new ServiceException("请输入正确的问卷名称确认删除");
             }
-            Set<Long> questionIds = new HashSet<>();
-            for (SurveyVersionQuestion relation : versionQuestionMapper.selectList(
-                Wrappers.<SurveyVersionQuestion>lambdaQuery()
-                    .select(SurveyVersionQuestion::getQuestionId)
-                    .eq(SurveyVersionQuestion::getSurveyId, id))) {
-                if (relation.getQuestionId() != null) {
-                    questionIds.add(relation.getQuestionId());
-                }
-            }
             baseMapper.deleteById(id);
-            surveyVersionMapper.delete(Wrappers.<SurveyVersion>lambdaQuery().eq(SurveyVersion::getSurveyId, id));
-            versionQuestionMapper.delete(Wrappers.<SurveyVersionQuestion>lambdaQuery().eq(SurveyVersionQuestion::getSurveyId, id));
-            logicRuleMapper.delete(Wrappers.<SurveyLogicRule>lambdaQuery().eq(SurveyLogicRule::getSurveyId, id));
-            surveyTextMapper.delete(Wrappers.<SurveyText>lambdaQuery().eq(SurveyText::getSurveyId, id));
-            cowSupport.deleteUnreferencedQuestions(questionIds);
+            surveyVersionService.deleteBySurvey(id);
+            surveyQuestionService.deleteBySurvey(id);
+            surveyTextService.deleteBySurvey(id);
         }
     }
 
     /**
-     * 构建问卷列表查询条件（默认排除已删除问卷，回收站走独立接口）
+     * 构建问卷查询条件（问卷列表 / 回收站共用）
+     *
+     * @param query   查询条件 DTO
+     * @param recycle true 回收站（仅已软删数据，按删除时间倒序）；false 问卷列表（排除已删除）
      */
-    private LambdaQueryWrapper<SurveyInfo> buildQueryWrapper(SurveyQueryDto query) {
+    private LambdaQueryWrapper<SurveyInfo> buildQueryWrapper(SurveyQueryDto query, boolean recycle) {
         LambdaQueryWrapper<SurveyInfo> lqw = Wrappers.lambdaQuery();
-        lqw.ne(SurveyInfo::getStatus, SurveyStatusEnum.DELETED.getCode());
-        lqw.like(StringUtils.isNotBlank(query.getTitle()), SurveyInfo::getTitle, query.getTitle());
-        lqw.eq(query.getStatus() != null, SurveyInfo::getStatus, query.getStatus());
-        lqw.eq(query.getSurveyType() != null, SurveyInfo::getSurveyType, query.getSurveyType());
-        lqw.eq(query.getBelongScope() != null, SurveyInfo::getBelongScope, query.getBelongScope());
-        lqw.eq(query.getDeptId() != null, SurveyInfo::getDeptId, query.getDeptId());
-        lqw.orderByAsc(SurveyInfo::getSortOrder).orderByDesc(SurveyInfo::getCreateTime);
+        if (recycle) {
+            lqw.eq(SurveyInfo::getStatus, SurveyStatusEnum.DELETED.getCode());
+        } else {
+            lqw.ne(SurveyInfo::getStatus, SurveyStatusEnum.DELETED.getCode());
+        }
+        if (query != null) {
+            if (!recycle) {
+                lqw.eq(query.getStatus() != null, SurveyInfo::getStatus, query.getStatus());
+            }
+            lqw.like(StringUtils.isNotBlank(query.getTitle()), SurveyInfo::getTitle, query.getTitle());
+            if (StringUtils.isNotBlank(query.getKeyword())) {
+                String keyword = query.getKeyword().trim();
+                lqw.and(w -> w.like(SurveyInfo::getTitle, keyword)
+                    .or().apply("CAST(id AS CHAR) LIKE CONCAT('%', {0}, '%')", keyword));
+            }
+            lqw.eq(query.getSurveyType() != null, SurveyInfo::getSurveyType, query.getSurveyType());
+            lqw.eq(query.getBelongScope() != null, SurveyInfo::getBelongScope, query.getBelongScope());
+            lqw.eq(query.getDeptId() != null, SurveyInfo::getDeptId, query.getDeptId());
+            lqw.eq(query.getCreateTime() != null, SurveyInfo::getCreateTime, query.getCreateTime());
+            lqw.ge(query.getCreateTimeStart() != null, SurveyInfo::getCreateTime, query.getCreateTimeStart());
+            lqw.le(query.getCreateTimeEnd() != null, SurveyInfo::getCreateTime, query.getCreateTimeEnd());
+            if (query.getSupportLang() != null) {
+                lqw.exists("select 1 from survey_version sv where sv.survey_id = survey_info.id"
+                        + " and sv.status in (2, 4, 5)"
+                        + " and sv.version_no = (select max(sv2.version_no) from survey_version sv2"
+                        + " where sv2.survey_id = survey_info.id and sv2.status in (2, 4, 5))"
+                        + " and json_contains(sv.support_langs, {0})",
+                    String.valueOf(query.getSupportLang()));
+            }
+        }
+        if (recycle) {
+            lqw.orderByDesc(SurveyInfo::getDelTime);
+        } else {
+            lqw.orderByAsc(SurveyInfo::getSortOrder).orderByDesc(SurveyInfo::getCreateTime);
+        }
         return lqw;
     }
 }

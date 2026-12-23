@@ -19,12 +19,7 @@ import org.dromara.survey.survey.domain.dto.QuestionBatchSaveResultDto;
 import org.dromara.survey.survey.domain.dto.QuestionSaveDto;
 import org.dromara.survey.survey.domain.dto.QuestionSaveResultDto;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
@@ -38,23 +33,6 @@ import java.util.List;
 public class SurveyQuestionController extends BaseController {
 
     private final ISurveyQuestionService surveyQuestionService;
-
-    /**
-     * 问卷设计-配置问卷题目（id 为空新增；id 非空修改/排序）
-     *
-     * @param versionId 版本ID
-     * @param reqVo     题目内容与卷内配置（修改时 id 为版本题目关系ID）
-     */
-    @SaCheckPermission("survey:manage:edit")
-    @Log(title = "问卷设计-配置问卷题目", businessType = BusinessType.UPDATE)
-    @RepeatSubmit()
-    @RequestMapping(method = {RequestMethod.POST, RequestMethod.PUT})
-    public R<QuestionSaveResultVo> saveQuestion(@NotNull(message = "版本ID不能为空") @PathVariable Long versionId,
-                                                @Validated @RequestBody QuestionSaveVo reqVo) {
-        QuestionSaveDto dto = SurveyConverter.toQuestionSaveDto(reqVo);
-        QuestionSaveResultDto result = surveyQuestionService.saveOrUpdate(versionId, dto);
-        return R.ok(SurveyConverter.toQuestionSaveResultVo(result));
-    }
 
     /**
      * 问卷设计-批量配置问卷题目（同一事务批量新增/修改题目 + 全量保存题目间逻辑关系）

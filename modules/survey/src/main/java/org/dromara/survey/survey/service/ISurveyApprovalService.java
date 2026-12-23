@@ -3,6 +3,7 @@ package org.dromara.survey.survey.service;
 import org.dromara.survey.survey.domain.dto.ApprovalDto;
 import org.dromara.survey.survey.domain.dto.ApprovalSubmitResultDto;
 import org.dromara.survey.survey.domain.dto.ApprovalTaskDto;
+import org.dromara.survey.survey.domain.dto.VersionApprovalBriefDto;
 
 import java.util.List;
 
@@ -40,4 +41,9 @@ public interface ISurveyApprovalService {
      * 查询当前用户的待办审批任务
      */
     List<ApprovalTaskDto> myPendingTasks();
+
+    /**
+     * 查询问卷各版本最近一次审批的审批人与审批时间
+     */
+    List<VersionApprovalBriefDto> listLatestApprovalBriefs(Long surveyId);
 }

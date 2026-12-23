@@ -10,20 +10,17 @@ import org.dromara.survey.support.utils.SurveyAuditHelper;
 import org.dromara.survey.survey.domain.Question;
 import org.dromara.survey.survey.domain.QuestionText;
 import org.dromara.survey.survey.domain.SurveyText;
-import org.dromara.survey.survey.domain.SurveyVersion;
-import org.dromara.survey.survey.domain.SurveyVersionQuestion;
-import org.dromara.survey.survey.domain.enums.QuestionEnableEnum;
-import org.dromara.survey.survey.domain.enums.QuestionTextField;
-import org.dromara.survey.survey.domain.enums.SurveyLangEnum;
-import org.dromara.survey.survey.domain.enums.VersionStatusEnum;
-import org.dromara.survey.survey.mapper.QuestionMapper;
-import org.dromara.survey.survey.mapper.QuestionTextMapper;
-import org.dromara.survey.survey.mapper.SurveyTextMapper;
-import org.dromara.survey.survey.mapper.SurveyVersionMapper;
-import org.dromara.survey.survey.mapper.SurveyVersionQuestionMapper;
-import org.dromara.survey.survey.service.ISurveyTextService;
 import org.dromara.survey.survey.domain.dto.MissingTranslationDto;
 import org.dromara.survey.survey.domain.dto.SurveyTextDto;
+import org.dromara.survey.survey.domain.dto.SurveyVersionDto;
+import org.dromara.survey.survey.domain.dto.VersionQuestionDto;
+import org.dromara.survey.survey.domain.enums.QuestionTextField;
+import org.dromara.survey.survey.domain.enums.SurveyLangEnum;
+import org.dromara.survey.survey.mapper.QuestionTextMapper;
+import org.dromara.survey.survey.mapper.SurveyTextMapper;
+import org.dromara.survey.survey.service.ISurveyQuestionService;
+import org.dromara.survey.survey.service.ISurveyTextService;
+import org.dromara.survey.survey.service.ISurveyVersionService;
 import org.dromara.survey.survey.support.QuestionCowSupport;
 import org.dromara.survey.survey.support.QuestionDefinitionValidator;
 import org.dromara.survey.survey.support.QuestionSchemaLabelSupport;
@@ -32,6 +29,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -43,7 +41,7 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * 版本多语言文本服务实现（统一视图 bizType 1..8）
+ * 版本多语言文本服务实现（文本域：survey_text / question_text，统一视图 bizType 1..8）
  * <p>题目级译文写 question_text（按 question_id 共享），版本级文案写 survey_text（随版本冻结）。</p>
  */
 @Service
@@ -52,9 +50,8 @@ public class SurveyTextServiceImpl implements ISurveyTextService {
 
     private static final int TRANSLATE_CONFIRMED = 2;
 
-    private final SurveyVersionMapper versionMapper;
-    private final SurveyVersionQuestionMapper relationMapper;
-    private final QuestionMapper questionMapper;
+    private final ISurveyVersionService versionService;
+    private final ISurveyQuestionService questionService;
     private final QuestionTextMapper questionTextMapper;
     private final SurveyTextMapper surveyTextMapper;
     private final QuestionCowSupport cowSupport;
@@ -65,41 +62,27 @@ public class SurveyTextServiceImpl implements ISurveyTextService {
      */
     @Override
     public List<SurveyTextDto> listTexts(Long versionId) {
-        SurveyVersion version = requireVersion(versionId);
-        List<SurveyVersionQuestion> relations = relationMapper.selectList(
-            Wrappers.<SurveyVersionQuestion>lambdaQuery()
-                .eq(SurveyVersionQuestion::getVersionId, versionId)
-                .eq(SurveyVersionQuestion::getEnable, QuestionEnableEnum.ENABLED.getCode())
-                .orderByAsc(SurveyVersionQuestion::getQuestionNo));
-        Map<Long, Question> questionMap = new HashMap<>();
-        if (!relations.isEmpty()) {
-            Set<Long> qids = new HashSet<>();
-            relations.forEach(r -> qids.add(r.getQuestionId()));
-            questionMapper.selectBatchIds(qids).forEach(q -> questionMap.put(q.getId(), q));
-        }
+        SurveyVersionDto version = versionService.getVersion(versionId);
+        List<VersionQuestionDto> questions = questionService.listVersionQuestions(versionId, false);
         int defaultLang = version.getDefaultLang() == null ? 0 : version.getDefaultLang();
         Map<String, SurveyTextDto> rows = new LinkedHashMap<>();
 
         // 1. 源语言字段合成行
         putSource(rows, 1, version.getSurveyId(), null, "title", defaultLang, version.getTitle());
         putSource(rows, 2, version.getSurveyId(), null, "description", defaultLang, version.getDescription());
-        for (SurveyVersionQuestion relation : relations) {
-            Question question = questionMap.get(relation.getQuestionId());
-            if (question == null) {
-                continue;
-            }
+        for (VersionQuestionDto question : questions) {
             int sourceLang = question.getLang() == null ? 0 : question.getLang();
-            putSource(rows, 4, relation.getId(), null, "question_title", sourceLang, question.getQuestionTitle());
-            putSource(rows, 3, relation.getId(), null, "question_text", sourceLang, question.getQuestionText());
-            putSource(rows, 6, relation.getId(), null, "fill_hint", sourceLang, question.getFillHint());
-            putSource(rows, 6, relation.getId(), null, "reminder_text", defaultLang, relation.getReminderText());
+            putSource(rows, 4, question.getRelationId(), null, "question_title", sourceLang, question.getQuestionTitle());
+            putSource(rows, 3, question.getRelationId(), null, "question_text", sourceLang, question.getQuestionText());
+            putSource(rows, 6, question.getRelationId(), null, "fill_hint", sourceLang, question.getFillHint());
+            putSource(rows, 6, question.getRelationId(), null, "reminder_text", defaultLang, question.getReminderText());
             if (StringUtils.isNotBlank(question.getOptions())) {
                 JsonNode options = JsonSupport.parse(question.getOptions());
                 if (options != null && options.isArray()) {
                     for (JsonNode option : options) {
                         if (option != null && option.has("key")) {
                             String key = option.get("key").asText();
-                            putSource(rows, 5, relation.getId(), key, "label", sourceLang,
+                            putSource(rows, 5, question.getRelationId(), key, "label", sourceLang,
                                 option.has("label") ? option.get("label").asText() : null);
                         }
                     }
@@ -114,24 +97,25 @@ public class SurveyTextServiceImpl implements ISurveyTextService {
                     text.getLang(), text.getText(), text.getTranslateStatus()));
         }
         // 3. 题目库译文（question_text）按关系行合成
-        if (!questionMap.isEmpty()) {
-            Map<Long, List<SurveyVersionQuestion>> relationByQuestion = new HashMap<>();
-            for (SurveyVersionQuestion relation : relations) {
-                relationByQuestion.computeIfAbsent(relation.getQuestionId(), k -> new ArrayList<>()).add(relation);
+        if (!questions.isEmpty()) {
+            Map<Long, List<Long>> relationIdsByQuestion = new HashMap<>();
+            for (VersionQuestionDto question : questions) {
+                relationIdsByQuestion.computeIfAbsent(question.getQuestionId(), k -> new ArrayList<>())
+                    .add(question.getRelationId());
             }
             for (QuestionText text : questionTextMapper.selectList(Wrappers.<QuestionText>lambdaQuery()
-                .in(QuestionText::getQuestionId, questionMap.keySet()))) {
+                .in(QuestionText::getQuestionId, relationIdsByQuestion.keySet()))) {
                 Integer bizType = bizTypeOfQuestionField(text.getField());
                 if (bizType == null) {
                     continue;
                 }
-                List<SurveyVersionQuestion> rs = relationByQuestion.get(text.getQuestionId());
-                if (rs == null) {
+                List<Long> relationIds = relationIdsByQuestion.get(text.getQuestionId());
+                if (relationIds == null) {
                     continue;
                 }
-                for (SurveyVersionQuestion relation : rs) {
-                    rows.put(key(bizType, relation.getId(), text.getOptionKey(), text.getField(), text.getLang()),
-                        toDto(bizType, relation.getId(), text.getOptionKey(), text.getField(),
+                for (Long relationId : relationIds) {
+                    rows.put(key(bizType, relationId, text.getOptionKey(), text.getField(), text.getLang()),
+                        toDto(bizType, relationId, text.getOptionKey(), text.getField(),
                             text.getLang(), text.getText(), text.getTranslateStatus()));
                 }
             }
@@ -152,7 +136,7 @@ public class SurveyTextServiceImpl implements ISurveyTextService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void saveTexts(Long versionId, List<SurveyTextDto> texts) {
-        SurveyVersion version = requireEditableVersion(versionId);
+        SurveyVersionDto version = versionService.getEditableVersion(versionId);
         if (texts == null || texts.isEmpty()) {
             return;
         }
@@ -177,9 +161,9 @@ public class SurveyTextServiceImpl implements ISurveyTextService {
             boolean questionLevel = bizType == 3 || bizType == 4 || bizType == 5
                 || (bizType == 6 && ("fill_hint".equals(field) || "schema_label".equals(field)));
             if (questionLevel) {
-                SurveyVersionQuestion relation = item.getBizId() == null ? null : relationMapper.selectById(item.getBizId());
-                if (relation == null || !versionId.equals(relation.getVersionId())
-                    || !QuestionEnableEnum.ENABLED.getCode().equals(relation.getEnable())) {
+                VersionQuestionDto relation = item.getBizId() == null ? null
+                    : questionService.findVersionQuestion(versionId, item.getBizId(), true);
+                if (relation == null) {
                     throw new ServiceException("版本题目不存在: " + item.getBizId());
                 }
                 String qField = switch (bizType) {
@@ -188,16 +172,12 @@ public class SurveyTextServiceImpl implements ISurveyTextService {
                     case 5 -> "label";
                     default -> field;
                 };
-                Question question = questionMapper.selectById(relation.getQuestionId());
-                if (question == null) {
-                    throw new ServiceException("题目内容不存在");
-                }
-                int sourceLang = question.getLang() == null ? 0 : question.getLang();
+                int sourceLang = relation.getLang() == null ? 0 : relation.getLang();
                 if (item.getLang().equals(sourceLang)) {
                     // 源语言基础字段由题目库行承载，译文接口忽略（兼容 GET/PUT 全量回传）
                     continue;
                 }
-                validateQuestionTextKey(question, item.getLang(), qField, optionKey);
+                validateQuestionTextKey(relation, item.getLang(), qField, optionKey);
                 upsertQuestionTextWithCow(versionId, relation, item.getLang(), qField, optionKey, item.getText(), status);
             } else {
                 Long bizId = item.getBizId();
@@ -209,8 +189,7 @@ public class SurveyTextServiceImpl implements ISurveyTextService {
                     if (bizId == null) {
                         bizId = 0L;
                     }
-                    SurveyVersionQuestion relation = relationMapper.selectById(bizId);
-                    if (bizId != 0L && (relation == null || !versionId.equals(relation.getVersionId()))) {
+                    if (bizId != 0L && questionService.findVersionQuestion(versionId, bizId, false) == null) {
                         throw new ServiceException("版本题目不存在: " + bizId);
                     }
                 }
@@ -225,7 +204,7 @@ public class SurveyTextServiceImpl implements ISurveyTextService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void saveLangs(Long versionId, Integer defaultLang, List<Integer> supportLangs) {
-        SurveyVersion version = requireEditableVersion(versionId);
+        versionService.getEditableVersion(versionId);
         SurveyLangEnum.of(defaultLang);
         if (supportLangs == null || supportLangs.isEmpty()) {
             throw new ServiceException("支持语言不能为空");
@@ -239,10 +218,7 @@ public class SurveyTextServiceImpl implements ISurveyTextService {
             throw new ServiceException("支持语言必须包含默认语言");
         }
         completenessChecker.validate(versionId, langs);
-        version.setDefaultLang(defaultLang);
-        version.setSupportLangs(new ArrayList<>(langs));
-        SurveyAuditHelper.fillUpdate(version);
-        versionMapper.updateById(version);
+        versionService.updateLangs(versionId, defaultLang, new ArrayList<>(langs));
     }
 
     /**
@@ -250,7 +226,7 @@ public class SurveyTextServiceImpl implements ISurveyTextService {
      */
     @Override
     public List<MissingTranslationDto> validate(Long versionId, List<Integer> langs) {
-        SurveyVersion version = requireVersion(versionId);
+        SurveyVersionDto version = versionService.getVersion(versionId);
         Set<Integer> targetLangs = new LinkedHashSet<>();
         if (langs == null || langs.isEmpty()) {
             if (version.getSupportLangs() != null) {
@@ -265,18 +241,12 @@ public class SurveyTextServiceImpl implements ISurveyTextService {
                 targetLangs.add(lang);
             }
         }
-        List<SurveyVersionQuestion> relations = relationMapper.selectList(
-            Wrappers.<SurveyVersionQuestion>lambdaQuery()
-                .eq(SurveyVersionQuestion::getVersionId, versionId)
-                .eq(SurveyVersionQuestion::getEnable, QuestionEnableEnum.ENABLED.getCode())
-                .orderByAsc(SurveyVersionQuestion::getQuestionNo));
-        if (relations.isEmpty() || targetLangs.isEmpty()) {
+        List<VersionQuestionDto> questions = questionService.listVersionQuestions(versionId, false);
+        if (questions.isEmpty() || targetLangs.isEmpty()) {
             return List.of();
         }
         Set<Long> questionIds = new HashSet<>();
-        relations.forEach(r -> questionIds.add(r.getQuestionId()));
-        Map<Long, Question> questionMap = new HashMap<>();
-        questionMapper.selectBatchIds(questionIds).forEach(q -> questionMap.put(q.getId(), q));
+        questions.forEach(q -> questionIds.add(q.getQuestionId()));
         Map<Long, Set<String>> valid = new HashMap<>();
         for (QuestionText text : questionTextMapper.selectList(Wrappers.<QuestionText>lambdaQuery()
             .in(QuestionText::getQuestionId, questionIds))) {
@@ -288,23 +258,19 @@ public class SurveyTextServiceImpl implements ISurveyTextService {
             }
         }
         List<MissingTranslationDto> missing = new ArrayList<>();
-        for (SurveyVersionQuestion relation : relations) {
-            Question question = questionMap.get(relation.getQuestionId());
-            if (question == null) {
-                continue;
-            }
+        for (VersionQuestionDto question : questions) {
             int sourceLang = question.getLang() == null ? 0 : question.getLang();
             for (Integer lang : targetLangs) {
                 if (lang == sourceLang) {
                     continue;
                 }
-                Set<String> keys = valid.getOrDefault(question.getId(), Set.of());
-                addMissing(missing, keys, relation, question, lang, "question_title", "", question.getQuestionTitle());
+                Set<String> keys = valid.getOrDefault(question.getQuestionId(), Set.of());
+                addMissing(missing, keys, question, lang, "question_title", "", question.getQuestionTitle());
                 if (StringUtils.isNotBlank(question.getQuestionText())) {
-                    addMissing(missing, keys, relation, question, lang, "question_text", "", question.getQuestionTitle());
+                    addMissing(missing, keys, question, lang, "question_text", "", question.getQuestionTitle());
                 }
                 if (StringUtils.isNotBlank(question.getFillHint())) {
-                    addMissing(missing, keys, relation, question, lang, "fill_hint", "", question.getQuestionTitle());
+                    addMissing(missing, keys, question, lang, "fill_hint", "", question.getQuestionTitle());
                 }
                 if (StringUtils.isNotBlank(question.getOptions())) {
                     JsonNode options = JsonSupport.parse(question.getOptions());
@@ -312,13 +278,14 @@ public class SurveyTextServiceImpl implements ISurveyTextService {
                         for (JsonNode option : options) {
                             if (option != null && option.has("key")) {
                                 String key = option.get("key").asText();
-                                addMissing(missing, keys, relation, question, lang, "label", key, question.getQuestionTitle());
+                                addMissing(missing, keys, question, lang, "label", key, question.getQuestionTitle());
                             }
                         }
                     }
                 }
-                for (String schemaKey : QuestionSchemaLabelSupport.schemaLabelKeys(question)) {
-                    addMissing(missing, keys, relation, question, lang, "schema_label", schemaKey, question.getQuestionTitle());
+                for (String schemaKey : QuestionSchemaLabelSupport.schemaLabelKeys(
+                    question.getQuestionType(), question.getOptionsSchema())) {
+                    addMissing(missing, keys, question, lang, "schema_label", schemaKey, question.getQuestionTitle());
                 }
             }
         }
@@ -326,19 +293,27 @@ public class SurveyTextServiceImpl implements ISurveyTextService {
     }
 
     /**
+     * 校验版本题目译文完整性（缺失时抛出业务异常）
+     */
+    @Override
+    public void assertTranslationsComplete(Long versionId, Collection<Integer> langs) {
+        completenessChecker.validate(versionId, langs);
+    }
+
+    /**
      * 记录一条缺失译文明细
      */
-    private void addMissing(List<MissingTranslationDto> missing, Set<String> keys, SurveyVersionQuestion relation,
-                            Question question, Integer lang, String field, String optionKey, String title) {
+    private void addMissing(List<MissingTranslationDto> missing, Set<String> keys, VersionQuestionDto question,
+                            Integer lang, String field, String optionKey, String title) {
         if (!keys.contains(lang + "|" + field + "|" + optionKey)) {
-            missing.add(new MissingTranslationDto(question.getId(), relation.getQuestionNo(), title, field, optionKey, lang));
+            missing.add(new MissingTranslationDto(question.getQuestionId(), question.getQuestionNo(), title, field, optionKey, lang));
         }
     }
 
     /**
      * 题目译文定位键与语言校验（§3.5.3 / §5.1.4）
      */
-    private void validateQuestionTextKey(Question question, Integer lang, String field, String optionKey) {
+    private void validateQuestionTextKey(VersionQuestionDto question, Integer lang, String field, String optionKey) {
         QuestionTextField textField = QuestionTextField.of(field);
         int sourceLang = question.getLang() == null ? 0 : question.getLang();
         if (lang.equals(sourceLang)) {
@@ -350,7 +325,8 @@ public class SurveyTextServiceImpl implements ISurveyTextService {
                 throw new ServiceException("选项文案的定位键非法: " + optionKey);
             }
         } else if (textField == QuestionTextField.SCHEMA_LABEL) {
-            Set<String> allowed = QuestionSchemaLabelSupport.schemaLabelKeys(question);
+            Set<String> allowed = QuestionSchemaLabelSupport.schemaLabelKeys(
+                question.getQuestionType(), question.getOptionsSchema());
             if (!allowed.contains(optionKey)) {
                 throw new ServiceException("题型文案的定位键非法: " + optionKey);
             }
@@ -367,7 +343,7 @@ public class SurveyTextServiceImpl implements ISurveyTextService {
      *     <li>纯追加新语言/新字段译文（未触碰既有有效译文）或 refcount=0 → 原地新增/更新；</li>
      * </ul>
      */
-    private void upsertQuestionTextWithCow(Long versionId, SurveyVersionQuestion relation, Integer lang,
+    private void upsertQuestionTextWithCow(Long versionId, VersionQuestionDto relation, Integer lang,
                                            String field, String optionKey, String text, int status) {
         Long questionId = relation.getQuestionId();
         List<QuestionText> rows = cowSupport.listTexts(questionId);
@@ -378,7 +354,6 @@ public class SurveyTextServiceImpl implements ISurveyTextService {
             Long newQuestionId = cowSupport.forkQuestion(questionId);
             cowSupport.rebindVersionQuestions(versionId, questionId, newQuestionId);
             cowSupport.deleteUnreferencedQuestions(List.of(questionId));
-            relation.setQuestionId(newQuestionId);
             questionId = newQuestionId;
             rows = cowSupport.listTexts(questionId);
         }
@@ -433,7 +408,7 @@ public class SurveyTextServiceImpl implements ISurveyTextService {
     /**
      * 新增或更新版本级冻结译文行
      */
-    private void upsertSurveyText(SurveyVersion version, int bizType, Long bizId, String optionKey,
+    private void upsertSurveyText(SurveyVersionDto version, int bizType, Long bizId, String optionKey,
                                   String field, Integer lang, String text, int status) {
         List<SurveyText> existing = surveyTextMapper.selectList(Wrappers.<SurveyText>lambdaQuery()
             .eq(SurveyText::getVersionId, version.getId())
@@ -469,29 +444,6 @@ public class SurveyTextServiceImpl implements ISurveyTextService {
             SurveyAuditHelper.fillUpdate(target);
             surveyTextMapper.updateById(target);
         }
-    }
-
-    /**
-     * 获取问卷版本，不存在或已删除时抛出异常
-     */
-    private SurveyVersion requireVersion(Long versionId) {
-        SurveyVersion version = versionMapper.selectById(versionId);
-        if (version == null || VersionStatusEnum.DELETED.getCode().equals(version.getStatus())) {
-            throw new ServiceException("问卷版本不存在");
-        }
-        return version;
-    }
-
-    /**
-     * 获取可编辑的问卷版本（仅草稿或已驳回）
-     */
-    private SurveyVersion requireEditableVersion(Long versionId) {
-        SurveyVersion version = requireVersion(versionId);
-        if (!VersionStatusEnum.DRAFT.getCode().equals(version.getStatus())
-            && !VersionStatusEnum.REJECTED.getCode().equals(version.getStatus())) {
-            throw new ServiceException("仅草稿或已驳回版本可编辑");
-        }
-        return version;
     }
 
     /**
@@ -543,5 +495,58 @@ public class SurveyTextServiceImpl implements ISurveyTextService {
         dto.setText(text);
         dto.setTranslateStatus(translateStatus);
         return dto;
+    }
+
+    /**
+     * 清空版本级文案（survey_text）
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void clearVersionTexts(Long versionId) {
+        surveyTextMapper.delete(Wrappers.<SurveyText>lambdaQuery().eq(SurveyText::getVersionId, versionId));
+    }
+
+    /**
+     * 深拷贝源版本级文案到目标版本，并按新旧关系行ID重映射 biz_id
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void copyVersionTexts(Long sourceVersionId, Long targetVersionId, Long surveyId,
+                                 Map<Long, Long> relationIdMap) {
+        List<SurveyText> sourceTexts = surveyTextMapper.selectList(
+            Wrappers.<SurveyText>lambdaQuery().eq(SurveyText::getVersionId, sourceVersionId));
+        for (SurveyText sourceText : sourceTexts) {
+            SurveyText copied = new SurveyText();
+            org.springframework.beans.BeanUtils.copyProperties(sourceText, copied);
+            copied.setId(null);
+            copied.setSurveyId(surveyId);
+            copied.setVersionId(targetVersionId);
+            int bizType = sourceText.getBizType() == null ? 0 : sourceText.getBizType();
+            if (bizType == 1 || bizType == 2) {
+                copied.setBizId(surveyId);
+            } else if (bizType == 7 || bizType == 8) {
+                copied.setBizId(targetVersionId);
+            } else if (bizType == 6) {
+                Long mapped = sourceText.getBizId() == null ? null : relationIdMap.get(sourceText.getBizId());
+                if (mapped == null) {
+                    // biz_type=6 引用的是被删除/不存在的关系行，跳过脏数据
+                    continue;
+                }
+                copied.setBizId(mapped);
+            } else {
+                continue;
+            }
+            SurveyAuditHelper.fillCreate(copied);
+            surveyTextMapper.insert(copied);
+        }
+    }
+
+    /**
+     * 彻底删除问卷下全部版本级文案（survey_text）
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteBySurvey(Long surveyId) {
+        surveyTextMapper.delete(Wrappers.<SurveyText>lambdaQuery().eq(SurveyText::getSurveyId, surveyId));
     }
 }

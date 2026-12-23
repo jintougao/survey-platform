@@ -16,6 +16,10 @@ public class SurveyPreviewVo implements Serializable {
     private static final long serialVersionUID = 1L;
 
     /**
+     * 问卷基本信息
+     */
+    private SurveyVo survey;
+    /**
      * 版本信息
      */
     private SurveyVersionVo version;
@@ -27,4 +31,8 @@ public class SurveyPreviewVo implements Serializable {
      * 逻辑规则列表
      */
     private List<LogicRuleVo> logicRules;
+    /**
+     * 版本全部翻译
+     */
+    private List<SurveyTextVo> texts;
 }

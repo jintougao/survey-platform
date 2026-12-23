@@ -585,6 +585,24 @@ public class SysUserServiceImpl implements ISysUserService, UserService {
     }
 
     /**
+     * 通过角色ID查询正常状态用户列表
+     */
+    @Override
+    public List<SysUserVo> selectUsersByRoleId(Long roleId) {
+        if (roleId == null) {
+            return List.of();
+        }
+        List<Long> userIds = userRoleMapper.selectUserIdsByRoleId(roleId);
+        if (CollUtil.isEmpty(userIds)) {
+            return List.of();
+        }
+        return baseMapper.selectVoList(Wrappers.<SysUser>lambdaQuery()
+            .in(SysUser::getUserId, userIds)
+            .eq(SysUser::getStatus, SystemConstants.NORMAL)
+            .orderByAsc(SysUser::getUserId));
+    }
+
+    /**
      * 通过用户ID查询用户账户
      *
      * @param userId 用户ID

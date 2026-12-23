@@ -1,8 +1,12 @@
 package org.dromara.survey.survey.service;
 
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import org.dromara.common.mybatis.core.page.PageQuery;
 import org.dromara.survey.survey.domain.dto.ApprovalDto;
 import org.dromara.survey.survey.domain.dto.ApprovalSubmitResultDto;
 import org.dromara.survey.survey.domain.dto.ApprovalTaskDto;
+import org.dromara.survey.survey.domain.dto.ApprovalTaskQueryDto;
+import org.dromara.survey.survey.domain.dto.ApprovalTaskRecordDto;
 import org.dromara.survey.survey.domain.dto.VersionApprovalBriefDto;
 
 import java.util.List;
@@ -41,6 +45,16 @@ public interface ISurveyApprovalService {
      * 查询当前用户的待办审批任务
      */
     List<ApprovalTaskDto> myPendingTasks();
+
+    /**
+     * 审批任务/记录分页查询：支持待办(todo)/已办(done)/所有审批记录(all)
+     * <p>支持关键字（问卷名称/审批号/提交人）模糊查询及部门、提交人、审批时间、审批状态过滤。</p>
+     *
+     * @param query     查询条件
+     * @param pageQuery 分页参数
+     * @return 审批任务/记录分页（元素为 DTO）
+     */
+    Page<ApprovalTaskRecordDto> taskPage(ApprovalTaskQueryDto query, PageQuery pageQuery);
 
     /**
      * 查询问卷各版本最近一次审批的审批人与审批时间

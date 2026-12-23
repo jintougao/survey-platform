@@ -2,12 +2,16 @@ package org.dromara.survey.survey.converter;
 
 import org.dromara.survey.survey.domain.vo.ApprovalFlowVo;
 import org.dromara.survey.survey.domain.vo.ApprovalSubmitResultVo;
+import org.dromara.survey.survey.domain.vo.ApprovalTaskQueryVo;
+import org.dromara.survey.survey.domain.vo.ApprovalTaskRecordVo;
 import org.dromara.survey.survey.domain.vo.ApprovalTaskVo;
 import org.dromara.survey.survey.domain.vo.ApprovalVo;
 import org.dromara.survey.survey.domain.dto.ApprovalDto;
 import org.dromara.survey.survey.domain.dto.ApprovalFlowDto;
 import org.dromara.survey.survey.domain.dto.ApprovalSubmitResultDto;
 import org.dromara.survey.survey.domain.dto.ApprovalTaskDto;
+import org.dromara.survey.survey.domain.dto.ApprovalTaskQueryDto;
+import org.dromara.survey.survey.domain.dto.ApprovalTaskRecordDto;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -148,5 +152,98 @@ public final class ApprovalConverter {
             vo.setAutoPassed(dto.getAutoPassed());
         }
         return vo;
+    }
+
+    /**
+     * 审批任务/记录查询 VO 转 DTO
+     */
+    public static ApprovalTaskQueryDto toTaskQueryDto(ApprovalTaskQueryVo vo) {
+        ApprovalTaskQueryDto dto = new ApprovalTaskQueryDto();
+        if (vo == null) {
+            return dto;
+        }
+        dto.setScope(vo.getScope());
+        dto.setKeyword(vo.getKeyword());
+        dto.setDeptId(vo.getDeptId());
+        dto.setDeptName(vo.getDeptName());
+        dto.setSubmitterId(vo.getSubmitterId());
+        dto.setSubmitterName(vo.getSubmitterName());
+        dto.setSubmitTimeStart(vo.getSubmitTimeStart());
+        dto.setSubmitTimeEnd(vo.getSubmitTimeEnd());
+        dto.setActTimeStart(vo.getActTimeStart());
+        dto.setActTimeEnd(vo.getActTimeEnd());
+        dto.setStatus(vo.getStatus());
+        return dto;
+    }
+
+    /**
+     * 审批任务/记录 DTO 转 VO
+     */
+    public static ApprovalTaskRecordVo toTaskRecordVo(ApprovalTaskRecordDto dto) {
+        ApprovalTaskRecordVo vo = new ApprovalTaskRecordVo();
+        if (dto == null) {
+            return vo;
+        }
+        vo.setApprovalId(dto.getApprovalId());
+        vo.setSurveyId(dto.getSurveyId());
+        vo.setVersionId(dto.getVersionId());
+        vo.setVersionNo(dto.getVersionNo());
+        vo.setTitle(dto.getTitle());
+        vo.setSubmitterId(dto.getSubmitterId());
+        vo.setSubmitterName(dto.getSubmitterName());
+        vo.setDeptId(dto.getDeptId());
+        vo.setDeptName(dto.getDeptName());
+        vo.setSubmitNote(dto.getSubmitNote());
+        vo.setSubmitSeq(dto.getSubmitSeq());
+        vo.setSubmitTime(dto.getSubmitTime());
+        vo.setFinishTime(dto.getFinishTime());
+        vo.setStatus(dto.getStatus());
+        vo.setStatusLabel(approvalStatusLabel(dto.getStatus()));
+        vo.setCurrentLevel(dto.getCurrentLevel());
+        vo.setTotalLevels(dto.getTotalLevels());
+        vo.setTaskId(dto.getTaskId());
+        vo.setLevelNo(dto.getLevelNo());
+        vo.setTaskMode(dto.getTaskMode());
+        vo.setRequiredRoleKey(dto.getRequiredRoleKey());
+        vo.setTaskStatus(dto.getTaskStatus());
+        vo.setTaskStatusLabel(taskStatusLabel(dto.getTaskStatus()));
+        vo.setAssigneeId(dto.getAssigneeId());
+        vo.setAssigneeName(dto.getAssigneeName());
+        vo.setActTime(dto.getActTime());
+        vo.setComment(dto.getComment());
+        vo.setTaskCreateTime(dto.getTaskCreateTime());
+        return vo;
+    }
+
+    /**
+     * 审批状态中文名
+     */
+    private static String approvalStatusLabel(Integer status) {
+        if (status == null) {
+            return "";
+        }
+        return switch (status) {
+            case 0 -> "审批中";
+            case 1 -> "已通过";
+            case 2 -> "已驳回";
+            case 3 -> "已撤销";
+            default -> "";
+        };
+    }
+
+    /**
+     * 审批任务状态中文名
+     */
+    private static String taskStatusLabel(Integer status) {
+        if (status == null) {
+            return "";
+        }
+        return switch (status) {
+            case 0 -> "待处理";
+            case 1 -> "已通过";
+            case 2 -> "已驳回";
+            case 3 -> "已失效";
+            default -> "";
+        };
     }
 }

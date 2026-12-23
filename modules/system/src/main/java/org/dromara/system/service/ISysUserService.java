@@ -228,4 +228,12 @@ public interface ISysUserService {
      * @return 结果
      */
     List<SysUserVo> selectUserListByDept(Long deptId);
+
+    /**
+     * 通过角色ID查询正常状态用户列表
+     *
+     * @param roleId 角色ID
+     * @return 用户列表
+     */
+    List<SysUserVo> selectUsersByRoleId(Long roleId);
 }

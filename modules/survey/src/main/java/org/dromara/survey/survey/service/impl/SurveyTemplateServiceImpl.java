@@ -88,7 +88,7 @@ public class SurveyTemplateServiceImpl implements ISurveyTemplateService {
     }
 
     /**
-     * 新建模板并初始化 V1 草稿版本
+     * 新建模板并初始化 V1 启用版本（新增模板默认启用，可直接被问卷引用）
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -100,7 +100,7 @@ public class SurveyTemplateServiceImpl implements ISurveyTemplateService {
         Long userId = LoginHelper.getUserId();
         SurveyTemplate templateDto = MapstructUtils.convert(dto, SurveyTemplate.class);
         templateDto.setId(null);
-        templateDto.setStatus(0);
+        templateDto.setStatus(1);
         templateDto.setQuestionCount(0);
         templateDto.setLatestVersionNo(1);
         if (templateDto.getIsPublic() == null) {
@@ -121,12 +121,17 @@ public class SurveyTemplateServiceImpl implements ISurveyTemplateService {
         version.setLimitScope(1);
         version.setAnswerMode(1);
         version.setBizKeyType(0);
-        version.setStatus(0);
+        version.setStatus(1);
         version.setCreator(userId);
         version.setUpdater(userId);
         version.setCreateTime(now);
         version.setUpdateTime(now);
         templateVersionMapper.insert(version);
+
+        templateDto.setActiveVersionId(version.getId());
+        templateDto.setActiveVersionNo(version.getVersionNo());
+        templateDto.setUpdateTime(now);
+        templateMapper.updateById(templateDto);
         return templateDto.getId();
     }
 

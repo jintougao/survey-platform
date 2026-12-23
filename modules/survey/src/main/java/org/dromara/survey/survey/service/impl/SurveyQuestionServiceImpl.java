@@ -54,15 +54,25 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
     private final QuestionDefinitionValidator questionDefinitionValidator;
 
     /**
+     * 配置问卷题目（保存或更新）：id 为空新增，非空修改/排序
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public QuestionSaveResultDto saveOrUpdate(Long versionId, QuestionSaveDto dto) {
+        if (dto == null) {
+            throw new ServiceException("题目参数不能为空");
+        }
+        return dto.getId() == null ? add(versionId, dto) : update(versionId, dto);
+    }
+
+    /**
      * 新增题目：新建题目库行（或引用已有启用题目）并插入版本题目关系行
      *
      * @param versionId 版本ID
      * @param dto       题目内容与卷内配置
      * @return 保存结果（关系行ID / 题目库ID / 题号）
      */
-    @Override
-    @Transactional(rollbackFor = Exception.class)
-    public QuestionSaveResultDto add(Long versionId, QuestionSaveDto dto) {
+    private QuestionSaveResultDto add(Long versionId, QuestionSaveDto dto) {
         SurveyVersion version = requireEditableVersion(versionId);
         if (dto.getQuestionNo() == null) {
             throw new ServiceException("题目序号不能为空");
@@ -118,9 +128,7 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
      * @param dto       题目内容与卷内配置（id 为关系行ID）
      * @return 保存结果（写时复制后 questionId 可能变化）
      */
-    @Override
-    @Transactional(rollbackFor = Exception.class)
-    public QuestionSaveResultDto update(Long versionId, QuestionSaveDto dto) {
+    private QuestionSaveResultDto update(Long versionId, QuestionSaveDto dto) {
         SurveyVersion version = requireEditableVersion(versionId);
         if (dto.getId() == null) {
             throw new ServiceException("版本题目ID不能为空");

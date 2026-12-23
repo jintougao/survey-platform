@@ -13,14 +13,10 @@ import java.util.List;
 public interface ISurveyTemplateQuestionService {
 
     /**
-     * 模板题目新增：新建题目库行或引用已有启用可见题目，并插入模板版本题目关系行
+     * 配置模板题目（保存或更新）：id 为空时新增（新建题目库行或引用已有启用可见题目并插入关系行）；
+     * id 非空时修改/排序（卷内配置改关系行，题目内容编辑按写时复制）
      */
-    QuestionSaveResultDto add(Long versionId, QuestionSaveDto dto);
-
-    /**
-     * 模板题目修改/排序：卷内配置改关系行；题目内容编辑按写时复制
-     */
-    QuestionSaveResultDto update(Long versionId, QuestionSaveDto dto);
+    QuestionSaveResultDto saveOrUpdate(Long versionId, QuestionSaveDto dto);
 
     /**
      * 模板题目删除（软删关系行 enable=9，不删题目库行）

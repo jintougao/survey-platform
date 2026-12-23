@@ -12,22 +12,10 @@ import java.util.List;
 public interface ISurveyQuestionService {
 
     /**
-     * 新增题目：新建题目库行（或引用已有启用题目）并插入版本题目关系行
-     *
-     * @param versionId 版本ID
-     * @param dto       题目内容与卷内配置
-     * @return 保存结果（关系行ID / 题目库ID / 题号）
+     * 配置问卷题目（保存或更新）：id 为空时新增（无 questionId 则新建题目库行，否则引用已有启用题目）；
+     * id 非空时修改/排序（题目内容按引用计数原地更新或写时复制）
      */
-    QuestionSaveResultDto add(Long versionId, QuestionSaveDto dto);
-
-    /**
-     * 修改题目：卷内配置直接更新关系行；题目内容编辑按引用计数原地更新或写时复制
-     *
-     * @param versionId 版本ID
-     * @param dto       题目内容与卷内配置（id 为关系行ID）
-     * @return 保存结果（写时复制后 questionId 可能变化）
-     */
-    QuestionSaveResultDto update(Long versionId, QuestionSaveDto dto);
+    QuestionSaveResultDto saveOrUpdate(Long versionId, QuestionSaveDto dto);
 
     /**
      * 删除题目（软删关系行 enable=9，不删题目库行；同步清理引用该题的逻辑规则与 logic_flag）

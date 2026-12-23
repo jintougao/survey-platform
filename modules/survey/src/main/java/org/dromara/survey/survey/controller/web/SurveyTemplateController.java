@@ -35,6 +35,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -71,7 +72,7 @@ public class SurveyTemplateController extends BaseController {
     }
 
     /**
-     * 新建问卷模板（同时初始化 V1 草稿版本）
+     * 新建问卷模板（自动初始化并启用 V1 版本，可直接被问卷引用）
      */
     @SaCheckPermission("survey:template:add")
     @Log(title = "问卷模板", businessType = BusinessType.INSERT)
@@ -193,30 +194,15 @@ public class SurveyTemplateController extends BaseController {
     }
 
     /**
-     * 模板题目新增（新建题目库行或引用已有启用题目，并插入模板版本题目关系行）
+     * 模版设计-配置模版题目（id 为空新增；id 非空修改/排序）
      */
     @SaCheckPermission("survey:template:edit")
-    @Log(title = "模板题目", businessType = BusinessType.INSERT)
+    @Log(title = "模版设计-配置模版题目", businessType = BusinessType.UPDATE)
     @RepeatSubmit()
-    @PostMapping("/version/{versionId}/questions")
-    public R<QuestionSaveResultVo> addQuestion(@PathVariable Long versionId,
-                                               @Validated @RequestBody QuestionSaveVo reqVo) {
+    @RequestMapping(value = "/version/{versionId}/questions", method = {RequestMethod.POST, RequestMethod.PUT})
+    public R<QuestionSaveResultVo> saveQuestion(@PathVariable Long versionId, @Validated @RequestBody QuestionSaveVo reqVo) {
         QuestionSaveDto dto = SurveyConverter.toQuestionSaveDto(reqVo);
-        QuestionSaveResultDto result = templateQuestionService.add(versionId, dto);
-        return R.ok(SurveyConverter.toQuestionSaveResultVo(result));
-    }
-
-    /**
-     * 模板题目修改/排序（卷内配置改关系行；题目内容按写时复制）
-     */
-    @SaCheckPermission("survey:template:edit")
-    @Log(title = "模板题目", businessType = BusinessType.UPDATE)
-    @RepeatSubmit()
-    @PutMapping("/version/{versionId}/questions")
-    public R<QuestionSaveResultVo> updateQuestion(@PathVariable Long versionId,
-                                                  @Validated @RequestBody QuestionSaveVo reqVo) {
-        QuestionSaveDto dto = SurveyConverter.toQuestionSaveDto(reqVo);
-        QuestionSaveResultDto result = templateQuestionService.update(versionId, dto);
+        QuestionSaveResultDto result = templateQuestionService.saveOrUpdate(versionId, dto);
         return R.ok(SurveyConverter.toQuestionSaveResultVo(result));
     }
 

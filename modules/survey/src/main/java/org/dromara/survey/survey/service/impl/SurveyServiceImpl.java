@@ -295,21 +295,24 @@ public class SurveyServiceImpl implements ISurveyService {
     }
 
     /**
-     * 模板快照：复制模板版本题目关系行（新建关系行、共享 question_id 题目内容、不携带逻辑规则）
+     * 模板快照：复制模板版本题目关系行，并为每道题新建题目库行（重新插入题目表，含译文复制）；
+     * 题目级逻辑关系（ruleJson / logicFlag）随关系行一并复制。
      */
     private void copyTemplateQuestions(TemplateSnapshot snapshot, Long surveyId, SurveyVersion version) {
         int defaultNo = 1;
         for (SurveyTemplateVersionQuestion tq : snapshot.questions()) {
+            // 克隆题目库行：问卷与模板仅通过模板ID（source_template_id）管理，后续问卷增删改题目不影响模板
+            Long clonedQuestionId = cowSupport.forkQuestion(tq.getQuestionId());
             SurveyVersionQuestion relation = new SurveyVersionQuestion();
             relation.setSurveyId(surveyId);
             relation.setVersionId(version.getId());
             relation.setVersionNo(version.getVersionNo());
-            relation.setQuestionId(tq.getQuestionId());
+            relation.setQuestionId(clonedQuestionId);
             relation.setQuestionNo(tq.getQuestionNo() != null ? tq.getQuestionNo() : defaultNo);
             relation.setQuestionCode(tq.getQuestionCode());
             relation.setRequired(tq.getRequired());
             relation.setRuleJson(tq.getRuleJson());
-            relation.setLogicFlag(0);
+            relation.setLogicFlag(tq.getLogicFlag() == null ? 0 : tq.getLogicFlag());
             relation.setReminderText(tq.getReminderText());
             relation.setRelatedDepts(tq.getRelatedDepts());
             relation.setDeptId(tq.getDeptId());
@@ -353,7 +356,7 @@ public class SurveyServiceImpl implements ISurveyService {
                 maxNo = Math.max(maxNo, question.getQuestionNo());
             }
             try {
-                surveyQuestionService.add(version.getId(), question);
+                surveyQuestionService.saveOrUpdate(version.getId(), question);
             } catch (ServiceException e) {
                 throw new ServiceException("第" + order + "个初始题目：" + e.getMessage());
             }

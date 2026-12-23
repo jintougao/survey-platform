@@ -52,11 +52,21 @@ public class SurveyTemplateQuestionServiceImpl implements ISurveyTemplateQuestio
     private final QuestionDefinitionValidator questionDefinitionValidator;
 
     /**
-     * 模板题目新增：新建题目库行或引用已有启用可见题目，并插入模板版本题目关系行
+     * 配置模板题目（保存或更新）：id 为空新增，非空修改/排序
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public QuestionSaveResultDto add(Long versionId, QuestionSaveDto dto) {
+    public QuestionSaveResultDto saveOrUpdate(Long versionId, QuestionSaveDto dto) {
+        if (dto == null) {
+            throw new ServiceException("题目参数不能为空");
+        }
+        return dto.getId() == null ? add(versionId, dto) : update(versionId, dto);
+    }
+
+    /**
+     * 模板题目新增：新建题目库行或引用已有启用可见题目，并插入模板版本题目关系行
+     */
+    private QuestionSaveResultDto add(Long versionId, QuestionSaveDto dto) {
         SurveyTemplateVersion version = requireEditableVersion(versionId);
         if (dto == null || dto.getQuestionNo() == null || dto.getQuestionNo() < 1) {
             throw new ServiceException("题目序号必须为正整数");
@@ -93,9 +103,7 @@ public class SurveyTemplateQuestionServiceImpl implements ISurveyTemplateQuestio
     /**
      * 模板题目修改/排序：卷内配置改关系行；题目内容编辑按写时复制
      */
-    @Override
-    @Transactional(rollbackFor = Exception.class)
-    public QuestionSaveResultDto update(Long versionId, QuestionSaveDto dto) {
+    private QuestionSaveResultDto update(Long versionId, QuestionSaveDto dto) {
         SurveyTemplateVersion version = requireEditableVersion(versionId);
         if (dto == null || dto.getId() == null) {
             throw new ServiceException("模板题目ID不能为空");

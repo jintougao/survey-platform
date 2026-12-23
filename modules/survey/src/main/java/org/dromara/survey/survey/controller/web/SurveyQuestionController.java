@@ -17,10 +17,9 @@ import org.dromara.survey.survey.domain.dto.QuestionSaveResultDto;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -37,36 +36,19 @@ public class SurveyQuestionController extends BaseController {
     private final ISurveyQuestionService surveyQuestionService;
 
     /**
-     * 新增题目（新建题目库行或引用已有启用题目，并插入关系行）
+     * 问卷设计-配置问卷题目（id 为空新增；id 非空修改/排序）
      *
      * @param versionId 版本ID
-     * @param reqVo     题目内容与卷内配置
+     * @param reqVo     题目内容与卷内配置（修改时 id 为版本题目关系ID）
      */
     @SaCheckPermission("survey:manage:edit")
-    @Log(title = "问卷题目", businessType = BusinessType.INSERT)
+    @Log(title = "问卷设计-配置问卷题目", businessType = BusinessType.UPDATE)
     @RepeatSubmit()
-    @PostMapping
-    public R<QuestionSaveResultVo> add(@NotNull(message = "版本ID不能为空") @PathVariable Long versionId,
-                                       @Validated @RequestBody QuestionSaveVo reqVo) {
+    @RequestMapping(method = {RequestMethod.POST, RequestMethod.PUT})
+    public R<QuestionSaveResultVo> saveQuestion(@NotNull(message = "版本ID不能为空") @PathVariable Long versionId,
+                                                @Validated @RequestBody QuestionSaveVo reqVo) {
         QuestionSaveDto dto = SurveyConverter.toQuestionSaveDto(reqVo);
-        QuestionSaveResultDto result = surveyQuestionService.add(versionId, dto);
-        return R.ok(SurveyConverter.toQuestionSaveResultVo(result));
-    }
-
-    /**
-     * 修改题目（卷内配置直接改关系行；题目内容按引用计数原地更新或写时复制）
-     *
-     * @param versionId 版本ID
-     * @param reqVo     题目内容与卷内配置（id 为版本题目关系ID）
-     */
-    @SaCheckPermission("survey:manage:edit")
-    @Log(title = "问卷题目", businessType = BusinessType.UPDATE)
-    @RepeatSubmit()
-    @PutMapping
-    public R<QuestionSaveResultVo> update(@NotNull(message = "版本ID不能为空") @PathVariable Long versionId,
-                                          @Validated @RequestBody QuestionSaveVo reqVo) {
-        QuestionSaveDto dto = SurveyConverter.toQuestionSaveDto(reqVo);
-        QuestionSaveResultDto result = surveyQuestionService.update(versionId, dto);
+        QuestionSaveResultDto result = surveyQuestionService.saveOrUpdate(versionId, dto);
         return R.ok(SurveyConverter.toQuestionSaveResultVo(result));
     }
 

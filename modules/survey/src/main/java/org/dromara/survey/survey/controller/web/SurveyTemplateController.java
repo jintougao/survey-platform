@@ -4,6 +4,7 @@ import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import lombok.RequiredArgsConstructor;
 import org.dromara.common.core.domain.R;
+import org.dromara.common.core.utils.StringUtils;
 import org.dromara.common.idempotent.annotation.RepeatSubmit;
 import org.dromara.common.log.annotation.Log;
 import org.dromara.common.log.enums.BusinessType;
@@ -12,11 +13,9 @@ import org.dromara.common.mybatis.core.page.TableDataInfo;
 import org.dromara.common.web.core.BaseController;
 import org.dromara.survey.survey.domain.vo.QuestionBatchSaveResultVo;
 import org.dromara.survey.survey.domain.vo.QuestionBatchSaveVo;
-import org.dromara.survey.survey.domain.vo.QuestionSaveResultVo;
-import org.dromara.survey.survey.domain.vo.QuestionSaveVo;
-import org.dromara.survey.survey.domain.vo.SurveyCreateResultVo;
 import org.dromara.survey.survey.domain.vo.SurveyTemplateDetailVo;
 import org.dromara.survey.survey.domain.vo.SurveyTemplateReqVo;
+import org.dromara.survey.survey.domain.vo.SurveyTemplateTagVo;
 import org.dromara.survey.survey.domain.vo.SurveyTemplateVersionCreateVo;
 import org.dromara.survey.survey.domain.vo.SurveyTemplateVo;
 import org.dromara.survey.survey.domain.vo.SurveyTemplateVersionQuestionVo;
@@ -25,16 +24,17 @@ import org.dromara.survey.survey.converter.SurveyConverter;
 import org.dromara.survey.survey.converter.SurveyTemplateConverter;
 import org.dromara.survey.survey.service.ISurveyTemplateQuestionService;
 import org.dromara.survey.survey.service.ISurveyTemplateService;
-import org.dromara.survey.survey.domain.dto.FromTemplateDto;
 import org.dromara.survey.survey.domain.dto.LogicRuleDto;
 import org.dromara.survey.survey.domain.dto.QuestionBatchSaveDto;
 import org.dromara.survey.survey.domain.dto.QuestionBatchSaveResultDto;
-import org.dromara.survey.survey.domain.dto.QuestionSaveDto;
-import org.dromara.survey.survey.domain.dto.QuestionSaveResultDto;
 import org.dromara.survey.survey.domain.dto.SurveyTemplateDto;
 import org.dromara.survey.survey.domain.dto.SurveyTemplateVersionDto;
 import org.dromara.survey.survey.domain.dto.SurveyTemplateVersionQuestionDto;
 import org.dromara.survey.support.crud.VoConverter;
+import org.dromara.system.domain.bo.SysDictDataBo;
+import org.dromara.system.domain.vo.SysDictDataVo;
+import org.dromara.system.service.ISysDictDataService;
+import org.dromara.system.service.ISysDictTypeService;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -47,6 +47,7 @@ import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -58,8 +59,69 @@ import java.util.List;
 @RequestMapping("/web/survey/template")
 public class SurveyTemplateController extends BaseController {
 
+    private static final String TEMPLATE_TAG_DICT_TYPE = "survey_template_tag";
+
     private final ISurveyTemplateService templateService;
     private final ISurveyTemplateQuestionService templateQuestionService;
+    private final ISysDictDataService dictDataService;
+    private final ISysDictTypeService dictTypeService;
+
+    /**
+     * 获取模板标签字典列表（系统字典 survey_template_tag）
+     */
+    @SaCheckPermission("survey:template:list")
+    @GetMapping("/tags")
+    public R<List<SysDictDataVo>> tags() {
+        List<SysDictDataVo> tags = dictTypeService.selectDictDataByType(TEMPLATE_TAG_DICT_TYPE);
+        return R.ok(tags == null ? List.of() : tags);
+    }
+
+    /**
+     * 新增模板标签（写入系统字典 survey_template_tag）
+     */
+    @SaCheckPermission("survey:template:edit")
+    @Log(title = "模板标签", businessType = BusinessType.INSERT)
+    @RepeatSubmit()
+    @PostMapping("/tags")
+    public R<Void> addTag(@Validated @RequestBody SurveyTemplateTagVo reqVo) {
+        String dictLabel = reqVo.getDictLabel().trim();
+        SysDictDataBo bo = new SysDictDataBo();
+        bo.setDictType(TEMPLATE_TAG_DICT_TYPE);
+        bo.setDictLabel(dictLabel);
+        String dictValue = StringUtils.isBlank(reqVo.getDictValue()) ? dictLabel : reqVo.getDictValue().trim();
+        bo.setDictValue(dictValue);
+        bo.setDictSort(reqVo.getDictSort() == null ? 0 : reqVo.getDictSort());
+        bo.setIsDefault("N");
+        bo.setRemark(reqVo.getRemark());
+        if (!dictDataService.checkDictDataUnique(bo)) {
+            return R.fail("模板标签'" + dictLabel + "'已存在");
+        }
+        dictDataService.insertDictData(bo);
+        return R.ok();
+    }
+
+    /**
+     * 删除模板标签（仅允许删除 survey_template_tag 字典数据）
+     */
+    @SaCheckPermission("survey:template:edit")
+    @Log(title = "模板标签", businessType = BusinessType.DELETE)
+    @DeleteMapping("/tags/{ids}")
+    public R<Void> removeTags(@PathVariable("ids") List<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return R.ok();
+        }
+        List<Long> tagIds = new ArrayList<>();
+        for (Long id : ids) {
+            SysDictDataVo tag = dictDataService.selectDictDataById(id);
+            if (tag != null && TEMPLATE_TAG_DICT_TYPE.equals(tag.getDictType())) {
+                tagIds.add(id);
+            }
+        }
+        if (!tagIds.isEmpty()) {
+            dictDataService.deleteDictDataByIds(tagIds);
+        }
+        return R.ok();
+    }
 
     /**
      * 分页查询问卷模板列表（支持模板名称 / 标签 / 创建人 / 状态 / 更新时间筛选）

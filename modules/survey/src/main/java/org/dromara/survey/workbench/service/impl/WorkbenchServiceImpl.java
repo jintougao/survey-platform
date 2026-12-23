@@ -1,6 +1,5 @@
 package org.dromara.survey.workbench.service.impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import lombok.RequiredArgsConstructor;
 import org.dromara.survey.analysis.service.ISurveyAnalysisService;
@@ -79,9 +78,8 @@ public class WorkbenchServiceImpl implements IWorkbenchService {
             row.put("activeVersionId", survey.getActiveVersionId());
             row.put("updateTime", survey.getUpdateTime());
             Long target = 0L;
-            QueryWrapper<SurveyDelivery> dw = new QueryWrapper<>();
-            dw.eq("survey_id", survey.getId());
-            for (SurveyDelivery d : deliveryMapper.selectList(dw)) {
+            for (SurveyDelivery d : deliveryMapper.selectList(Wrappers.<SurveyDelivery>lambdaQuery()
+                .eq(SurveyDelivery::getSurveyId, survey.getId()))) {
                 if (d.getSampleTarget() != null) {
                     target += d.getSampleTarget();
                 }

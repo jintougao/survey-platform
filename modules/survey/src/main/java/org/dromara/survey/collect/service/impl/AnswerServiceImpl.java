@@ -693,6 +693,22 @@ public class AnswerServiceImpl implements IAnswerService {
     /** 管理端答卷分页 */
     @Override
     public Page<SurveyAnswerDto> page(AnswerQueryDto query, PageQuery pageQuery) {
+        LambdaQueryWrapper<SurveyAnswer> lqw = buildQueryWrapper(query);
+        lqw.orderByDesc(SurveyAnswer::getSubmitTime);
+        Page<SurveyAnswer> page = answerMapper.selectPage(pageQuery.build(), lqw);
+        Page<SurveyAnswerDto> result = new Page<>(page.getCurrent(), page.getSize(), page.getTotal());
+        List<SurveyAnswerDto> records = new ArrayList<>();
+        for (SurveyAnswer entity : page.getRecords()) {
+            records.add(toDto(entity));
+        }
+        result.setRecords(records);
+        return result;
+    }
+
+    /**
+     * 构建答卷查询条件
+     */
+    private LambdaQueryWrapper<SurveyAnswer> buildQueryWrapper(AnswerQueryDto query) {
         LambdaQueryWrapper<SurveyAnswer> lqw = Wrappers.lambdaQuery();
         lqw.eq(SurveyAnswer::getEnable, 0);
         if (query != null) {
@@ -704,15 +720,7 @@ public class AnswerServiceImpl implements IAnswerService {
             lqw.eq(query.getVisitType() != null, SurveyAnswer::getVisitType, query.getVisitType());
             lqw.eq(query.getVisitDeptId() != null, SurveyAnswer::getVisitDeptId, query.getVisitDeptId());
         }
-        lqw.orderByDesc(SurveyAnswer::getSubmitTime);
-        Page<SurveyAnswer> page = answerMapper.selectPage(pageQuery.build(), lqw);
-        Page<SurveyAnswerDto> result = new Page<>(page.getCurrent(), page.getSize(), page.getTotal());
-        List<SurveyAnswerDto> records = new ArrayList<>();
-        for (SurveyAnswer entity : page.getRecords()) {
-            records.add(toDto(entity));
-        }
-        result.setRecords(records);
-        return result;
+        return lqw;
     }
 
     /** 回收指标 */
@@ -939,18 +947,8 @@ public class AnswerServiceImpl implements IAnswerService {
      * 按查询条件检索答卷头列表（仅正常状态、未作废）
      */
     private List<SurveyAnswer> queryAnswerList(AnswerQueryDto query) {
-        LambdaQueryWrapper<SurveyAnswer> lqw = Wrappers.lambdaQuery();
-        lqw.eq(SurveyAnswer::getEnable, 0).ne(SurveyAnswer::getStatus, 2);
-        if (query != null) {
-            lqw.eq(query.getSurveyId() != null, SurveyAnswer::getSurveyId, query.getSurveyId());
-            lqw.eq(query.getValidFlag() != null, SurveyAnswer::getValidFlag, query.getValidFlag());
-            lqw.eq(query.getPool() != null, SurveyAnswer::getPool, query.getPool());
-            lqw.eq(query.getAnonymityLevel() != null, SurveyAnswer::getAnonymityLevel, query.getAnonymityLevel());
-            lqw.eq(StringUtils.isNotBlank(query.getChannelCode()), SurveyAnswer::getChannelCode, query.getChannelCode());
-            lqw.eq(query.getVisitType() != null, SurveyAnswer::getVisitType, query.getVisitType());
-            lqw.eq(query.getVisitDeptId() != null, SurveyAnswer::getVisitDeptId, query.getVisitDeptId());
-        }
-        lqw.orderByDesc(SurveyAnswer::getSubmitTime);
+        LambdaQueryWrapper<SurveyAnswer> lqw = buildQueryWrapper(query);
+        lqw.ne(SurveyAnswer::getStatus, 2).orderByDesc(SurveyAnswer::getSubmitTime);
         return answerMapper.selectList(lqw);
     }
 

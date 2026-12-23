@@ -62,14 +62,19 @@ public interface ISurveyTemplateService {
     SurveyTemplateVersionDto getVersion(Long versionId);
 
     /**
+     * 按模板ID解析版本：versionId 为空时取模板当前启用版本，无启用版本时取最新未删除版本
+     */
+    SurveyTemplateVersionDto resolveVersion(Long templateId, Long versionId);
+
+    /**
      * 查询模板版本题目列表（含题目库内容）
      */
     List<SurveyTemplateVersionQuestionDto> listTemplateQuestions(Long versionId);
 
     /**
-     * 启用指定模板版本
+     * 启用指定模板版本（版本须属于该模板）
      */
-    void enableVersion(Long versionId);
+    void enableVersion(Long templateId, Long versionId);
 
     /**
      * 另存为新模板版本（复制指定来源版本的关系行、共享题目库内容；可切换启用指针）

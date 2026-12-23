@@ -1,7 +1,7 @@
 package org.dromara.survey.integration.service.impl;
 
 import cn.hutool.core.util.RandomUtil;
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -84,14 +84,7 @@ public class IntegrationServiceImpl implements IIntegrationService {
      */
     @Override
     public Page<SurveyOpenAppDto> appPage(SurveyOpenAppDto query, PageQuery pageQuery) {
-        QueryWrapper<SurveyOpenApp> wrapper = new QueryWrapper<>();
-        if (query != null) {
-            wrapper.like(StringUtils.isNotBlank(query.getAppName()), "app_name", query.getAppName());
-            wrapper.like(StringUtils.isNotBlank(query.getAppKey()), "app_key", query.getAppKey());
-            wrapper.eq(query.getStatus() != null, "status", query.getStatus());
-        }
-        wrapper.orderByDesc("id");
-        Page<SurveyOpenApp> page = appMapper.selectPage(pageQuery.build(), wrapper);
+        Page<SurveyOpenApp> page = appMapper.selectPage(pageQuery.build(), buildQueryWrapper(query));
         Page<SurveyOpenAppDto> result = new Page<>(page.getCurrent(), page.getSize(), page.getTotal());
         List<SurveyOpenAppDto> records = new ArrayList<>();
         for (SurveyOpenApp app : page.getRecords()) {
@@ -99,6 +92,25 @@ public class IntegrationServiceImpl implements IIntegrationService {
         }
         result.setRecords(records);
         return result;
+    }
+
+    /**
+     * 构建开放平台应用查询条件
+     */
+    private LambdaQueryWrapper<SurveyOpenApp> buildQueryWrapper(SurveyOpenAppDto query) {
+        LambdaQueryWrapper<SurveyOpenApp> lqw = Wrappers.lambdaQuery();
+        if (query != null) {
+            lqw.eq(query.getId() != null, SurveyOpenApp::getId, query.getId());
+            lqw.like(StringUtils.isNotBlank(query.getAppName()), SurveyOpenApp::getAppName, query.getAppName());
+            lqw.like(StringUtils.isNotBlank(query.getAppKey()), SurveyOpenApp::getAppKey, query.getAppKey());
+            lqw.like(StringUtils.isNotBlank(query.getIpWhitelist()), SurveyOpenApp::getIpWhitelist, query.getIpWhitelist());
+            lqw.eq(query.getRateLimitPerMin() != null, SurveyOpenApp::getRateLimitPerMin, query.getRateLimitPerMin());
+            lqw.eq(query.getStatus() != null, SurveyOpenApp::getStatus, query.getStatus());
+            lqw.eq(query.getExpireTime() != null, SurveyOpenApp::getExpireTime, query.getExpireTime());
+            lqw.like(StringUtils.isNotBlank(query.getRemarks()), SurveyOpenApp::getRemarks, query.getRemarks());
+        }
+        lqw.orderByDesc(SurveyOpenApp::getId);
+        return lqw;
     }
 
     /**
@@ -228,15 +240,8 @@ public class IntegrationServiceImpl implements IIntegrationService {
      */
     @Override
     public Page<SurveyWebhookLogDto> webhookLogPage(PageQuery pageQuery) {
-        Page<SurveyWebhookLog> page = webhookLogMapper.selectPage(pageQuery.build(),
-            new QueryWrapper<SurveyWebhookLog>().orderByDesc("id"));
-        Page<SurveyWebhookLogDto> result = new Page<>(page.getCurrent(), page.getSize(), page.getTotal());
-        List<SurveyWebhookLogDto> records = new ArrayList<>();
-        for (SurveyWebhookLog log : page.getRecords()) {
-            records.add(MapstructUtils.convert(log, SurveyWebhookLogDto.class));
-        }
-        result.setRecords(records);
-        return result;
+        return webhookLogMapper.selectVoPage(pageQuery.build(),
+            Wrappers.<SurveyWebhookLog>lambdaQuery().orderByDesc(SurveyWebhookLog::getId));
     }
 
     /**
@@ -244,21 +249,26 @@ public class IntegrationServiceImpl implements IIntegrationService {
      */
     @Override
     public Page<SurveyEventRuleDto> eventRulePage(SurveyEventRuleDto query, PageQuery pageQuery) {
-        QueryWrapper<SurveyEventRule> wrapper = new QueryWrapper<>();
+        return eventRuleMapper.selectVoPage(pageQuery.build(), buildQueryWrapper(query));
+    }
+
+    /**
+     * 构建事件规则查询条件
+     */
+    private LambdaQueryWrapper<SurveyEventRule> buildQueryWrapper(SurveyEventRuleDto query) {
+        LambdaQueryWrapper<SurveyEventRule> lqw = Wrappers.lambdaQuery();
         if (query != null) {
-            wrapper.eq(StringUtils.isNotBlank(query.getEventCode()), "event_code", query.getEventCode());
-            wrapper.like(StringUtils.isNotBlank(query.getRuleName()), "rule_name", query.getRuleName());
-            wrapper.eq(query.getEnabled() != null, "enabled", query.getEnabled());
+            lqw.eq(query.getId() != null, SurveyEventRule::getId, query.getId());
+            lqw.like(StringUtils.isNotBlank(query.getRuleName()), SurveyEventRule::getRuleName, query.getRuleName());
+            lqw.eq(StringUtils.isNotBlank(query.getEventCode()), SurveyEventRule::getEventCode, query.getEventCode());
+            lqw.eq(StringUtils.isNotBlank(query.getSourceSystem()), SurveyEventRule::getSourceSystem, query.getSourceSystem());
+            lqw.eq(query.getActionType() != null, SurveyEventRule::getActionType, query.getActionType());
+            lqw.eq(query.getTargetId() != null, SurveyEventRule::getTargetId, query.getTargetId());
+            lqw.like(StringUtils.isNotBlank(query.getConditionJson()), SurveyEventRule::getConditionJson, query.getConditionJson());
+            lqw.eq(query.getEnabled() != null, SurveyEventRule::getEnabled, query.getEnabled());
         }
-        wrapper.orderByDesc("id");
-        Page<SurveyEventRule> page = eventRuleMapper.selectPage(pageQuery.build(), wrapper);
-        Page<SurveyEventRuleDto> result = new Page<>(page.getCurrent(), page.getSize(), page.getTotal());
-        List<SurveyEventRuleDto> records = new ArrayList<>();
-        for (SurveyEventRule rule : page.getRecords()) {
-            records.add(MapstructUtils.convert(rule, SurveyEventRuleDto.class));
-        }
-        result.setRecords(records);
-        return result;
+        lqw.orderByDesc(SurveyEventRule::getId);
+        return lqw;
     }
 
     /**

@@ -377,6 +377,7 @@ public class SurveyTextServiceImpl implements ISurveyTextService {
         if (modifyingEffective && cowSupport.countReferences(questionId) >= 1) {
             Long newQuestionId = cowSupport.forkQuestion(questionId);
             cowSupport.rebindVersionQuestions(versionId, questionId, newQuestionId);
+            cowSupport.deleteUnreferencedQuestions(List.of(questionId));
             relation.setQuestionId(newQuestionId);
             questionId = newQuestionId;
             rows = cowSupport.listTexts(questionId);

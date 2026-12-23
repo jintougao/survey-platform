@@ -1,6 +1,6 @@
 package org.dromara.survey.operation.service.impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import lombok.RequiredArgsConstructor;
@@ -64,20 +64,7 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
      */
     @Override
     public Page<SurveyTicketDto> page(SurveyTicketDto query, PageQuery pageQuery) {
-        QueryWrapper<SurveyTicket> wrapper = new QueryWrapper<>();
-        if (query != null) {
-            wrapper.eq(query.getTicketType() != null, "ticket_type", query.getTicketType());
-            wrapper.eq(query.getStatus() != null, "status", query.getStatus());
-            wrapper.eq(query.getRespDeptId() != null, "resp_dept_id", query.getRespDeptId());
-            wrapper.eq(query.getPriority() != null, "priority", query.getPriority());
-            wrapper.eq(query.getSourceType() != null, "source_type", query.getSourceType());
-            wrapper.eq(query.getOverdueFlag() != null, "overdue_flag", query.getOverdueFlag());
-            wrapper.like(StringUtils.isNotBlank(query.getTitle()), "title", query.getTitle());
-            wrapper.like(StringUtils.isNotBlank(query.getTicketNo()), "ticket_no", query.getTicketNo());
-        }
-        wrapper.ne("status", 9);
-        wrapper.orderByDesc("id");
-        Page<SurveyTicket> page = ticketMapper.selectPage(pageQuery.build(), wrapper);
+        Page<SurveyTicket> page = ticketMapper.selectPage(pageQuery.build(), buildQueryWrapper(query));
         Page<SurveyTicketDto> result = new Page<>(page.getCurrent(), page.getSize(), page.getTotal());
         List<SurveyTicketDto> records = new ArrayList<>();
         for (SurveyTicket entity : page.getRecords()) {
@@ -85,6 +72,48 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
         }
         result.setRecords(records);
         return result;
+    }
+
+    /**
+     * 构建工单列表查询条件
+     */
+    private LambdaQueryWrapper<SurveyTicket> buildQueryWrapper(SurveyTicketDto query) {
+        LambdaQueryWrapper<SurveyTicket> lqw = Wrappers.lambdaQuery();
+        lqw.ne(SurveyTicket::getStatus, 9);
+        if (query != null) {
+            lqw.eq(query.getId() != null, SurveyTicket::getId, query.getId());
+            lqw.like(StringUtils.isNotBlank(query.getTicketNo()), SurveyTicket::getTicketNo, query.getTicketNo());
+            lqw.eq(query.getTicketType() != null, SurveyTicket::getTicketType, query.getTicketType());
+            lqw.like(StringUtils.isNotBlank(query.getTitle()), SurveyTicket::getTitle, query.getTitle());
+            lqw.eq(query.getRespDeptId() != null, SurveyTicket::getRespDeptId, query.getRespDeptId());
+            lqw.like(StringUtils.isNotBlank(query.getRespDeptName()), SurveyTicket::getRespDeptName, query.getRespDeptName());
+            lqw.eq(query.getDueDate() != null, SurveyTicket::getDueDate, query.getDueDate());
+            lqw.eq(query.getPriority() != null, SurveyTicket::getPriority, query.getPriority());
+            lqw.eq(query.getSourceType() != null, SurveyTicket::getSourceType, query.getSourceType());
+            lqw.eq(query.getSourceRefId() != null, SurveyTicket::getSourceRefId, query.getSourceRefId());
+            lqw.like(StringUtils.isNotBlank(query.getSourceDesc()), SurveyTicket::getSourceDesc, query.getSourceDesc());
+            lqw.like(StringUtils.isNotBlank(query.getRequirement()), SurveyTicket::getRequirement, query.getRequirement());
+            lqw.eq(query.getStatus() != null, SurveyTicket::getStatus, query.getStatus());
+            lqw.eq(query.getProcessorId() != null, SurveyTicket::getProcessorId, query.getProcessorId());
+            lqw.like(StringUtils.isNotBlank(query.getProcessorName()), SurveyTicket::getProcessorName, query.getProcessorName());
+            lqw.eq(query.getSubmitterId() != null, SurveyTicket::getSubmitterId, query.getSubmitterId());
+            lqw.like(StringUtils.isNotBlank(query.getSubmitterName()), SurveyTicket::getSubmitterName, query.getSubmitterName());
+            lqw.eq(query.getClosedTime() != null, SurveyTicket::getClosedTime, query.getClosedTime());
+            lqw.like(StringUtils.isNotBlank(query.getIssueTag()), SurveyTicket::getIssueTag, query.getIssueTag());
+            lqw.eq(query.getSourceCount() != null, SurveyTicket::getSourceCount, query.getSourceCount());
+            lqw.eq(query.getParentTicketId() != null, SurveyTicket::getParentTicketId, query.getParentTicketId());
+            lqw.eq(query.getOverdueFlag() != null, SurveyTicket::getOverdueFlag, query.getOverdueFlag());
+            lqw.eq(query.getEscalatedFlag() != null, SurveyTicket::getEscalatedFlag, query.getEscalatedFlag());
+            lqw.eq(query.getEscalateTime() != null, SurveyTicket::getEscalateTime, query.getEscalateTime());
+            lqw.eq(query.getRecheckFlag() != null, SurveyTicket::getRecheckFlag, query.getRecheckFlag());
+            lqw.eq(query.getRecheckStatus() != null, SurveyTicket::getRecheckStatus, query.getRecheckStatus());
+            lqw.eq(query.getRecheckDeliveryId() != null, SurveyTicket::getRecheckDeliveryId, query.getRecheckDeliveryId());
+            lqw.eq(query.getRecheckResult() != null, SurveyTicket::getRecheckResult, query.getRecheckResult());
+            lqw.like(StringUtils.isNotBlank(query.getRecheckMetricJson()), SurveyTicket::getRecheckMetricJson, query.getRecheckMetricJson());
+            lqw.eq(query.getRecheckTime() != null, SurveyTicket::getRecheckTime, query.getRecheckTime());
+        }
+        lqw.orderByDesc(SurveyTicket::getId);
+        return lqw;
     }
 
     /**

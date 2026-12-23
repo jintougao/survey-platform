@@ -1,6 +1,6 @@
 package org.dromara.survey.analysis.service.impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -312,24 +312,30 @@ public class SurveyAnalysisServiceImpl implements ISurveyAnalysisService {
      * 按多维查询条件检索有效答卷列表
      */
     private List<SurveyAnswer> queryAnswers(MultiDimQueryDto query) {
-        QueryWrapper<SurveyAnswer> wrapper = new QueryWrapper<>();
-        // 统计口径（§3.7.5）：仅有效答卷进入满意度/均值/多维统计/交叉分析
-        wrapper.eq("enable", 0).eq("status", 1).eq("valid_flag", 1);
+        return answerMapper.selectList(buildQueryWrapper(query));
+    }
+
+    /**
+     * 构建多维分析答题查询条件（统计口径 §3.7.5：仅有效答卷）
+     */
+    private LambdaQueryWrapper<SurveyAnswer> buildQueryWrapper(MultiDimQueryDto query) {
+        LambdaQueryWrapper<SurveyAnswer> lqw = Wrappers.lambdaQuery();
+        lqw.eq(SurveyAnswer::getEnable, 0)
+            .eq(SurveyAnswer::getStatus, 1)
+            .eq(SurveyAnswer::getValidFlag, 1);
         if (query != null) {
-            if (query.getSurveyId() != null) {
-                wrapper.eq("survey_id", query.getSurveyId());
-            }
-            if (query.getSurveyIds() != null && !query.getSurveyIds().isEmpty()) {
-                wrapper.in("survey_id", query.getSurveyIds());
-            }
-            wrapper.eq(query.getVisitType() != null, "visit_type", query.getVisitType());
+            lqw.eq(query.getSurveyId() != null, SurveyAnswer::getSurveyId, query.getSurveyId());
+            lqw.in(query.getSurveyIds() != null && !query.getSurveyIds().isEmpty(),
+                SurveyAnswer::getSurveyId, query.getSurveyIds());
+            lqw.eq(query.getVisitType() != null, SurveyAnswer::getVisitType, query.getVisitType());
             if (query.getDeptId() != null) {
-                wrapper.and(w -> w.eq("visit_dept_id", query.getDeptId()).or().eq("dept_id", query.getDeptId()));
+                lqw.and(w -> w.eq(SurveyAnswer::getVisitDeptId, query.getDeptId())
+                    .or().eq(SurveyAnswer::getDeptId, query.getDeptId()));
             }
-            wrapper.ge(query.getStartTime() != null, "submit_time", query.getStartTime());
-            wrapper.le(query.getEndTime() != null, "submit_time", query.getEndTime());
+            lqw.ge(query.getStartTime() != null, SurveyAnswer::getSubmitTime, query.getStartTime());
+            lqw.le(query.getEndTime() != null, SurveyAnswer::getSubmitTime, query.getEndTime());
         }
-        return answerMapper.selectList(wrapper);
+        return lqw;
     }
 
     /**

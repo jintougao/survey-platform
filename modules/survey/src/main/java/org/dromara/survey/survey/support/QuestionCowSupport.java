@@ -16,8 +16,11 @@ import org.dromara.survey.survey.mapper.SurveyTemplateVersionQuestionMapper;
 import org.dromara.survey.survey.mapper.SurveyVersionQuestionMapper;
 import org.springframework.stereotype.Component;
 
+import java.util.Collection;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 
 /**
@@ -34,16 +37,59 @@ public class QuestionCowSupport {
     private final SurveyTemplateVersionQuestionMapper templateQuestionMapper;
 
     /**
-     * 统计题目库题目在问卷版本关系表 + 模板版本关系表中的总引用数
+     * 统计题目库题目在问卷版本关系表 + 模板版本关系表中的有效（未删除）引用数
      */
     public long countReferences(Long questionId) {
         if (questionId == null) {
             return 0;
         }
         long surveyRefs = versionQuestionMapper.selectCount(Wrappers.<SurveyVersionQuestion>lambdaQuery()
-            .eq(SurveyVersionQuestion::getQuestionId, questionId));
-        long templateRefs = questionMapper.countTemplateReferences(questionId);
+            .eq(SurveyVersionQuestion::getQuestionId, questionId)
+            .ne(SurveyVersionQuestion::getEnable, QuestionEnableEnum.DELETED.getCode()));
+        long templateRefs = templateQuestionMapper.selectCount(Wrappers.<SurveyTemplateVersionQuestion>lambdaQuery()
+            .eq(SurveyTemplateVersionQuestion::getQuestionId, questionId)
+            .ne(SurveyTemplateVersionQuestion::getEnable, QuestionEnableEnum.DELETED.getCode()));
         return surveyRefs + templateRefs;
+    }
+
+    /**
+     * 物理删除已失去全部有效引用的题目库行（含题目译文），仍有问卷/模板引用的题目保留
+     */
+    public void deleteUnreferencedQuestions(Collection<Long> questionIds) {
+        if (questionIds == null || questionIds.isEmpty()) {
+            return;
+        }
+        Set<Long> candidates = new HashSet<>();
+        for (Long questionId : questionIds) {
+            if (questionId != null) {
+                candidates.add(questionId);
+            }
+        }
+        if (candidates.isEmpty()) {
+            return;
+        }
+        Set<Long> referenced = new HashSet<>();
+        for (SurveyVersionQuestion relation : versionQuestionMapper.selectList(
+            Wrappers.<SurveyVersionQuestion>lambdaQuery()
+                .select(SurveyVersionQuestion::getQuestionId)
+                .in(SurveyVersionQuestion::getQuestionId, candidates)
+                .ne(SurveyVersionQuestion::getEnable, QuestionEnableEnum.DELETED.getCode()))) {
+            referenced.add(relation.getQuestionId());
+        }
+        for (SurveyTemplateVersionQuestion relation : templateQuestionMapper.selectList(
+            Wrappers.<SurveyTemplateVersionQuestion>lambdaQuery()
+                .select(SurveyTemplateVersionQuestion::getQuestionId)
+                .in(SurveyTemplateVersionQuestion::getQuestionId, candidates)
+                .ne(SurveyTemplateVersionQuestion::getEnable, QuestionEnableEnum.DELETED.getCode()))) {
+            referenced.add(relation.getQuestionId());
+        }
+        List<Long> unreferenced = candidates.stream().filter(id -> !referenced.contains(id)).toList();
+        if (unreferenced.isEmpty()) {
+            return;
+        }
+        questionTextMapper.delete(Wrappers.<QuestionText>lambdaQuery()
+            .in(QuestionText::getQuestionId, unreferenced));
+        questionMapper.deleteByIds(unreferenced);
     }
 
     /**

@@ -31,18 +31,34 @@ public class SurveyApprovalFlowServiceImpl implements ISurveyApprovalFlowService
      */
     @Override
     public Page<ApprovalFlowDto> page(ApprovalFlowDto query, PageQuery pageQuery) {
-        LambdaQueryWrapper<SurveyApprovalFlow> lqw = Wrappers.lambdaQuery();
-        lqw.ne(SurveyApprovalFlow::getStatus, 9);
-        if (query != null) {
-            lqw.like(StringUtils.isNotBlank(query.getDeptName()), SurveyApprovalFlow::getDeptName, query.getDeptName());
-            lqw.eq(query.getStatus() != null, SurveyApprovalFlow::getStatus, query.getStatus());
-            lqw.eq(query.getDeptId() != null, SurveyApprovalFlow::getDeptId, query.getDeptId());
-        }
-        lqw.orderByAsc(SurveyApprovalFlow::getDeptId);
-        Page<SurveyApprovalFlow> page = baseMapper.selectPage(pageQuery.build(), lqw);
+        Page<SurveyApprovalFlow> page = baseMapper.selectPage(pageQuery.build(), buildQueryWrapper(query));
         Page<ApprovalFlowDto> result = new Page<>(page.getCurrent(), page.getSize(), page.getTotal());
         result.setRecords(page.getRecords().stream().map(this::toDto).toList());
         return result;
+    }
+
+    /**
+     * 构建审批流程查询条件
+     */
+    private LambdaQueryWrapper<SurveyApprovalFlow> buildQueryWrapper(ApprovalFlowDto query) {
+        LambdaQueryWrapper<SurveyApprovalFlow> lqw = Wrappers.lambdaQuery();
+        lqw.ne(SurveyApprovalFlow::getStatus, 9);
+        if (query != null) {
+            lqw.eq(query.getId() != null, SurveyApprovalFlow::getId, query.getId());
+            lqw.eq(query.getDeptId() != null, SurveyApprovalFlow::getDeptId, query.getDeptId());
+            lqw.like(StringUtils.isNotBlank(query.getDeptName()), SurveyApprovalFlow::getDeptName, query.getDeptName());
+            lqw.eq(query.getLevel1ApproverType() != null, SurveyApprovalFlow::getLevel1ApproverType, query.getLevel1ApproverType());
+            lqw.like(StringUtils.isNotBlank(query.getLevel1ApproverValue()), SurveyApprovalFlow::getLevel1ApproverValue, query.getLevel1ApproverValue());
+            lqw.eq(query.getLevel2ApproverType() != null, SurveyApprovalFlow::getLevel2ApproverType, query.getLevel2ApproverType());
+            lqw.like(StringUtils.isNotBlank(query.getLevel2ApproverValue()), SurveyApprovalFlow::getLevel2ApproverValue, query.getLevel2ApproverValue());
+            lqw.eq(query.getTimeoutHours() != null, SurveyApprovalFlow::getTimeoutHours, query.getTimeoutHours());
+            lqw.eq(query.getRemindFlag() != null, SurveyApprovalFlow::getRemindFlag, query.getRemindFlag());
+            lqw.eq(query.getStatus() != null, SurveyApprovalFlow::getStatus, query.getStatus());
+            lqw.eq(query.getCreateTime() != null, SurveyApprovalFlow::getCreateTime, query.getCreateTime());
+            lqw.eq(query.getUpdateTime() != null, SurveyApprovalFlow::getUpdateTime, query.getUpdateTime());
+        }
+        lqw.orderByAsc(SurveyApprovalFlow::getDeptId);
+        return lqw;
     }
 
     /**

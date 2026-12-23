@@ -1,7 +1,7 @@
 package org.dromara.survey.collect.service.impl;
 
 import cn.hutool.core.util.RandomUtil;
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import lombok.RequiredArgsConstructor;
@@ -68,26 +68,44 @@ public class SurveyDeliveryServiceImpl implements ISurveyDeliveryService {
      */
     @Override
     public Page<SurveyDeliveryDto> page(SurveyDeliveryDto query, PageQuery pageQuery) {
-        QueryWrapper<SurveyDelivery> wrapper = new QueryWrapper<>();
+        return deliveryMapper.selectVoPage(pageQuery.build(), buildQueryWrapper(query));
+    }
+
+    /**
+     * 构建投放任务查询条件
+     */
+    private LambdaQueryWrapper<SurveyDelivery> buildQueryWrapper(SurveyDeliveryDto query) {
+        LambdaQueryWrapper<SurveyDelivery> lqw = Wrappers.lambdaQuery();
+        lqw.ne(SurveyDelivery::getStatus, 9);
         if (query != null) {
-            wrapper.eq(query.getSurveyId() != null, "survey_id", query.getSurveyId());
-            wrapper.eq(query.getTargetType() != null, "target_type", query.getTargetType());
-            wrapper.eq(query.getStatus() != null, "status", query.getStatus());
-            wrapper.eq(query.getTriggerType() != null, "trigger_type", query.getTriggerType());
-            wrapper.eq(query.getPeriodType() != null, "period_type", query.getPeriodType());
-            wrapper.like(StringUtils.isNotBlank(query.getTaskName()), "task_name", query.getTaskName());
-            wrapper.like(StringUtils.isNotBlank(query.getChannelCodes()), "channel_codes", query.getChannelCodes());
+            lqw.eq(query.getId() != null, SurveyDelivery::getId, query.getId());
+            lqw.eq(query.getSurveyId() != null, SurveyDelivery::getSurveyId, query.getSurveyId());
+            lqw.eq(query.getVersionId() != null, SurveyDelivery::getVersionId, query.getVersionId());
+            lqw.like(StringUtils.isNotBlank(query.getTaskName()), SurveyDelivery::getTaskName, query.getTaskName());
+            lqw.eq(query.getTargetType() != null, SurveyDelivery::getTargetType, query.getTargetType());
+            lqw.like(StringUtils.isNotBlank(query.getTargetScope()), SurveyDelivery::getTargetScope, query.getTargetScope());
+            lqw.like(StringUtils.isNotBlank(query.getChannelCodes()), SurveyDelivery::getChannelCodes, query.getChannelCodes());
+            lqw.eq(query.getPeriodType() != null, SurveyDelivery::getPeriodType, query.getPeriodType());
+            lqw.eq(query.getCycleType() != null, SurveyDelivery::getCycleType, query.getCycleType());
+            lqw.eq(query.getStartTime() != null, SurveyDelivery::getStartTime, query.getStartTime());
+            lqw.eq(query.getEndTime() != null, SurveyDelivery::getEndTime, query.getEndTime());
+            lqw.eq(query.getSampleTarget() != null, SurveyDelivery::getSampleTarget, query.getSampleTarget());
+            lqw.eq(query.getSampleMax() != null, SurveyDelivery::getSampleMax, query.getSampleMax());
+            lqw.eq(query.getSampleMin() != null, SurveyDelivery::getSampleMin, query.getSampleMin());
+            lqw.eq(query.getAnonymousOverride() != null, SurveyDelivery::getAnonymousOverride, query.getAnonymousOverride());
+            lqw.eq(query.getTriggerType() != null, SurveyDelivery::getTriggerType, query.getTriggerType());
+            lqw.eq(query.getTriggerTime() != null, SurveyDelivery::getTriggerTime, query.getTriggerTime());
+            lqw.like(StringUtils.isNotBlank(query.getTriggerCondition()), SurveyDelivery::getTriggerCondition, query.getTriggerCondition());
+            lqw.eq(query.getRuleId() != null, SurveyDelivery::getRuleId, query.getRuleId());
+            lqw.eq(query.getBizType() != null, SurveyDelivery::getBizType, query.getBizType());
+            lqw.eq(query.getSourceTicketId() != null, SurveyDelivery::getSourceTicketId, query.getSourceTicketId());
+            lqw.eq(query.getStatus() != null, SurveyDelivery::getStatus, query.getStatus());
+            lqw.eq(query.getAnswerCount() != null, SurveyDelivery::getAnswerCount, query.getAnswerCount());
+            lqw.eq(query.getValidAnswerCount() != null, SurveyDelivery::getValidAnswerCount, query.getValidAnswerCount());
+            lqw.eq(query.getReachCount() != null, SurveyDelivery::getReachCount, query.getReachCount());
         }
-        wrapper.ne("status", 9);
-        wrapper.orderByDesc("id");
-        Page<SurveyDelivery> page = deliveryMapper.selectPage(pageQuery.build(), wrapper);
-        Page<SurveyDeliveryDto> result = new Page<>(page.getCurrent(), page.getSize(), page.getTotal());
-        List<SurveyDeliveryDto> records = new ArrayList<>();
-        for (SurveyDelivery entity : page.getRecords()) {
-            records.add(MapstructUtils.convert(entity, SurveyDeliveryDto.class));
-        }
-        result.setRecords(records);
-        return result;
+        lqw.orderByDesc(SurveyDelivery::getId);
+        return lqw;
     }
 
     /**
@@ -378,42 +396,47 @@ public class SurveyDeliveryServiceImpl implements ISurveyDeliveryService {
     /** 触达日志分页 */
     @Override
     public Page<SurveyDeliveryLogDto> logPage(DeliveryLogQueryDto query, PageQuery pageQuery) {
-        QueryWrapper<SurveyDeliveryLog> wrapper = new QueryWrapper<>();
+        return logMapper.selectVoPage(pageQuery.build(), buildQueryWrapper(query));
+    }
+
+    /**
+     * 构建触达日志查询条件
+     */
+    private LambdaQueryWrapper<SurveyDeliveryLog> buildQueryWrapper(DeliveryLogQueryDto query) {
+        LambdaQueryWrapper<SurveyDeliveryLog> lqw = Wrappers.lambdaQuery();
         if (query != null) {
-            wrapper.eq(query.getDeliveryId() != null, "delivery_id", query.getDeliveryId());
-            wrapper.eq(StringUtils.isNotBlank(query.getChannelCode()), "channel_code", query.getChannelCode());
-            wrapper.eq(StringUtils.isNotBlank(query.getAction()), "action", query.getAction());
-            wrapper.eq(StringUtils.isNotBlank(query.getBatchNo()), "batch_no", query.getBatchNo());
+            lqw.eq(query.getDeliveryId() != null, SurveyDeliveryLog::getDeliveryId, query.getDeliveryId());
+            lqw.like(StringUtils.isNotBlank(query.getChannelCode()), SurveyDeliveryLog::getChannelCode, query.getChannelCode());
+            lqw.eq(StringUtils.isNotBlank(query.getAction()), SurveyDeliveryLog::getAction, query.getAction());
+            lqw.like(StringUtils.isNotBlank(query.getBatchNo()), SurveyDeliveryLog::getBatchNo, query.getBatchNo());
         }
-        wrapper.orderByDesc("id");
-        Page<SurveyDeliveryLog> page = logMapper.selectPage(pageQuery.build(), wrapper);
-        Page<SurveyDeliveryLogDto> result = new Page<>(page.getCurrent(), page.getSize(), page.getTotal());
-        List<SurveyDeliveryLogDto> records = new ArrayList<>();
-        for (SurveyDeliveryLog entity : page.getRecords()) {
-            records.add(MapstructUtils.convert(entity, SurveyDeliveryLogDto.class));
-        }
-        result.setRecords(records);
-        return result;
+        lqw.orderByDesc(SurveyDeliveryLog::getId);
+        return lqw;
     }
 
     /** 渠道承载分页 */
     @Override
     public Page<SurveyChannelBindDto> channelPage(SurveyChannelBindDto query, PageQuery pageQuery) {
-        QueryWrapper<SurveyChannelBind> wrapper = new QueryWrapper<>();
+        return channelBindMapper.selectVoPage(pageQuery.build(), buildQueryWrapper(query));
+    }
+
+    /**
+     * 构建渠道承载查询条件
+     */
+    private LambdaQueryWrapper<SurveyChannelBind> buildQueryWrapper(SurveyChannelBindDto query) {
+        LambdaQueryWrapper<SurveyChannelBind> lqw = Wrappers.lambdaQuery();
         if (query != null) {
-            wrapper.eq(StringUtils.isNotBlank(query.getChannelCode()), "channel_code", query.getChannelCode());
-            wrapper.eq(query.getSurveyId() != null, "survey_id", query.getSurveyId());
-            wrapper.eq(query.getStatus() != null, "status", query.getStatus());
+            lqw.eq(query.getId() != null, SurveyChannelBind::getId, query.getId());
+            lqw.eq(StringUtils.isNotBlank(query.getChannelCode()), SurveyChannelBind::getChannelCode, query.getChannelCode());
+            lqw.eq(query.getSurveyId() != null, SurveyChannelBind::getSurveyId, query.getSurveyId());
+            lqw.eq(query.getVersionId() != null, SurveyChannelBind::getVersionId, query.getVersionId());
+            lqw.eq(StringUtils.isNotBlank(query.getCarryForm()), SurveyChannelBind::getCarryForm, query.getCarryForm());
+            lqw.like(StringUtils.isNotBlank(query.getEmbedConfig()), SurveyChannelBind::getEmbedConfig, query.getEmbedConfig());
+            lqw.eq(query.getStatus() != null, SurveyChannelBind::getStatus, query.getStatus());
+            lqw.eq(query.getSortOrder() != null, SurveyChannelBind::getSortOrder, query.getSortOrder());
         }
-        wrapper.orderByAsc("sort_order").orderByDesc("id");
-        Page<SurveyChannelBind> page = channelBindMapper.selectPage(pageQuery.build(), wrapper);
-        Page<SurveyChannelBindDto> result = new Page<>(page.getCurrent(), page.getSize(), page.getTotal());
-        List<SurveyChannelBindDto> records = new ArrayList<>();
-        for (SurveyChannelBind entity : page.getRecords()) {
-            records.add(MapstructUtils.convert(entity, SurveyChannelBindDto.class));
-        }
-        result.setRecords(records);
-        return result;
+        lqw.orderByAsc(SurveyChannelBind::getSortOrder).orderByDesc(SurveyChannelBind::getId);
+        return lqw;
     }
 
     /** 答卷提交后回写投放计数（达标自动停止）；返回本次是否刚好达到样本目标 */

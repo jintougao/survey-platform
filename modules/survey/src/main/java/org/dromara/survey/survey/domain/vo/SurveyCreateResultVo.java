@@ -26,10 +26,16 @@ public class SurveyCreateResultVo implements Serializable {
      * 新建版本号
      */
     private Integer versionNo;
-    /** 当前题目数（模板快照题 + 批量初始题） */
+    /**
+     * 当前题目数（模板快照题 + 批量初始题）
+     */
     private Integer questionCount;
-    /** 引用模板时记录来源模板ID */
+    /**
+     * 引用模板时记录来源模板ID
+     */
     private Long sourceTemplateId;
-    /** 引用模板时记录来源模板版本号 */
+    /**
+     * 引用模板时记录来源模板版本号
+     */
     private Integer sourceTemplateVersionNo;
 }

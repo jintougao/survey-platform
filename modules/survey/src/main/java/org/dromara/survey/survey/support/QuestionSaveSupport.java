@@ -49,7 +49,9 @@ public final class QuestionSaveSupport {
         return dto.getQuestionType() != null || dto.getQuestionTitle() != null || dto.getQuestionText() != null
             || dto.getFillHint() != null || dto.getOptions() != null || dto.getOptionsSchema() != null
             || dto.getRatingMode() != null || dto.getLang() != null || dto.getTextMaxLength() != null
-            || dto.getBelongScope() != null || dto.getRelatedDeptId() != null;
+            || dto.getMinValue() != null || dto.getMaxValue() != null
+            || dto.getBelongScope() != null || dto.getDeptId() != null || dto.getDeptName() != null
+            || dto.getRelatedDeptId() != null;
     }
 
     /**

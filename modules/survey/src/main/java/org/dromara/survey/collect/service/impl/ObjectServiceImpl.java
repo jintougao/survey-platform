@@ -1,6 +1,6 @@
 package org.dromara.survey.collect.service.impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import lombok.RequiredArgsConstructor;
@@ -42,20 +42,28 @@ public class ObjectServiceImpl implements IObjectService {
      */
     @Override
     public Page<SurveyPatientDto> patientPage(SurveyPatientDto query, PageQuery pageQuery) {
-        QueryWrapper<SurveyPatient> wrapper = new QueryWrapper<>();
+        return patientMapper.selectVoPage(pageQuery.build(), buildQueryWrapper(query));
+    }
+
+    /**
+     * 构建患者档案查询条件
+     */
+    private LambdaQueryWrapper<SurveyPatient> buildQueryWrapper(SurveyPatientDto query) {
+        LambdaQueryWrapper<SurveyPatient> lqw = Wrappers.lambdaQuery();
         if (query != null) {
-            wrapper.like(StringUtils.isNotBlank(query.getPatientNo()), "patient_no", query.getPatientNo());
-            wrapper.like(StringUtils.isNotBlank(query.getNameMasked()), "name_masked", query.getNameMasked());
+            lqw.eq(query.getId() != null, SurveyPatient::getId, query.getId());
+            lqw.like(StringUtils.isNotBlank(query.getPatientNo()), SurveyPatient::getPatientNo, query.getPatientNo());
+            lqw.like(StringUtils.isNotBlank(query.getNameMasked()), SurveyPatient::getNameMasked, query.getNameMasked());
+            lqw.like(StringUtils.isNotBlank(query.getPhoneMasked()), SurveyPatient::getPhoneMasked, query.getPhoneMasked());
+            lqw.eq(StringUtils.isNotBlank(query.getPhoneHash()), SurveyPatient::getPhoneHash, query.getPhoneHash());
+            lqw.eq(query.getUserId() != null, SurveyPatient::getUserId, query.getUserId());
+            lqw.eq(StringUtils.isNotBlank(query.getMergeKey()), SurveyPatient::getMergeKey, query.getMergeKey());
+            lqw.eq(query.getSource() != null, SurveyPatient::getSource, query.getSource());
+            lqw.eq(query.getAnswerCount() != null, SurveyPatient::getAnswerCount, query.getAnswerCount());
+            lqw.eq(query.getLastAnswerTime() != null, SurveyPatient::getLastAnswerTime, query.getLastAnswerTime());
         }
-        wrapper.orderByDesc("id");
-        Page<SurveyPatient> page = patientMapper.selectPage(pageQuery.build(), wrapper);
-        Page<SurveyPatientDto> result = new Page<>(page.getCurrent(), page.getSize(), page.getTotal());
-        List<SurveyPatientDto> records = new ArrayList<>();
-        for (SurveyPatient p : page.getRecords()) {
-            records.add(MapstructUtils.convert(p, SurveyPatientDto.class));
-        }
-        result.setRecords(records);
-        return result;
+        lqw.orderByDesc(SurveyPatient::getId);
+        return lqw;
     }
 
     /**
@@ -97,22 +105,29 @@ public class ObjectServiceImpl implements IObjectService {
      */
     @Override
     public Page<SurveyEmployeeDto> employeePage(SurveyEmployeeDto query, PageQuery pageQuery) {
-        QueryWrapper<SurveyEmployee> wrapper = new QueryWrapper<>();
+        return employeeMapper.selectVoPage(pageQuery.build(), buildQueryWrapper(query));
+    }
+
+    /**
+     * 构建员工档案查询条件
+     */
+    private LambdaQueryWrapper<SurveyEmployee> buildQueryWrapper(SurveyEmployeeDto query) {
+        LambdaQueryWrapper<SurveyEmployee> lqw = Wrappers.lambdaQuery();
         if (query != null) {
-            wrapper.like(StringUtils.isNotBlank(query.getEmpNo()), "emp_no", query.getEmpNo());
-            wrapper.like(StringUtils.isNotBlank(query.getName()), "name", query.getName());
-            wrapper.eq(query.getDeptId() != null, "dept_id", query.getDeptId());
-            wrapper.eq(query.getStatus() != null, "status", query.getStatus());
+            lqw.eq(query.getId() != null, SurveyEmployee::getId, query.getId());
+            lqw.like(StringUtils.isNotBlank(query.getEmpNo()), SurveyEmployee::getEmpNo, query.getEmpNo());
+            lqw.like(StringUtils.isNotBlank(query.getName()), SurveyEmployee::getName, query.getName());
+            lqw.eq(query.getDeptId() != null, SurveyEmployee::getDeptId, query.getDeptId());
+            lqw.like(StringUtils.isNotBlank(query.getDeptName()), SurveyEmployee::getDeptName, query.getDeptName());
+            lqw.like(StringUtils.isNotBlank(query.getPostName()), SurveyEmployee::getPostName, query.getPostName());
+            lqw.like(StringUtils.isNotBlank(query.getTitle()), SurveyEmployee::getTitle, query.getTitle());
+            lqw.like(StringUtils.isNotBlank(query.getPhone()), SurveyEmployee::getPhone, query.getPhone());
+            lqw.eq(query.getStatus() != null, SurveyEmployee::getStatus, query.getStatus());
+            lqw.eq(query.getAnswerCount() != null, SurveyEmployee::getAnswerCount, query.getAnswerCount());
+            lqw.eq(query.getSyncTime() != null, SurveyEmployee::getSyncTime, query.getSyncTime());
         }
-        wrapper.orderByAsc("dept_id").orderByAsc("emp_no");
-        Page<SurveyEmployee> page = employeeMapper.selectPage(pageQuery.build(), wrapper);
-        Page<SurveyEmployeeDto> result = new Page<>(page.getCurrent(), page.getSize(), page.getTotal());
-        List<SurveyEmployeeDto> records = new ArrayList<>();
-        for (SurveyEmployee e : page.getRecords()) {
-            records.add(MapstructUtils.convert(e, SurveyEmployeeDto.class));
-        }
-        result.setRecords(records);
-        return result;
+        lqw.orderByAsc(SurveyEmployee::getDeptId).orderByAsc(SurveyEmployee::getEmpNo);
+        return lqw;
     }
 
     /**

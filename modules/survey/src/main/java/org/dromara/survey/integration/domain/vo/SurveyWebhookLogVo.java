@@ -15,12 +15,36 @@ import org.dromara.survey.integration.domain.dto.SurveyWebhookLogDto;
 public class SurveyWebhookLogVo implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
+    /**
+     * 主键ID
+     */
     private Long id;
+    /**
+     * 事件
+     */
     private String event;
+    /**
+     * 回调地址
+     */
     private String callbackUrl;
+    /**
+     * 响应码
+     */
     private Integer responseCode;
+    /**
+     * 耗时（毫秒）
+     */
     private Integer costMs;
+    /**
+     * 0 成功 1 失败
+     */
     private Integer result;
+    /**
+     * 重试次数
+     */
     private Integer retryCount;
+    /**
+     * 时间
+     */
     private Date createTime;
 }

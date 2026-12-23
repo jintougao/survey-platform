@@ -39,20 +39,32 @@ public class CascadeHandler implements QuestionHandler {
     private record CascadeSchema(List<Level> levels, List<CascadeOption> options, int minDepth, boolean requireFullPath) {
     }
 
+    /**
+     * 构造级联题处理器
+     */
     public CascadeHandler(QuestionSchemaParser parser) {
         this.parser = parser;
     }
 
+    /**
+     * 题型枚举值
+     */
     @Override
     public int type() {
         return 8;
     }
 
+    /**
+     * 题型元信息
+     */
     @Override
     public QuestionMeta meta() {
         return new QuestionMeta(8, "CASCADE", "级联", AnswerKind.JSON, true);
     }
 
+    /**
+     * 保存题目时的定义校验
+     */
     @Override
     public void validateDefinition(QuestionPayload payload) {
         if (!QuestionSupport.isBlank(payload.options())) {
@@ -61,6 +73,9 @@ public class CascadeHandler implements QuestionHandler {
         schema(payload);
     }
 
+    /**
+     * 提交答卷时的答案校验
+     */
     @Override
     public void validateAnswer(QuestionPayload payload, AnswerValue answer) {
         CascadeSchema schema = schema(payload);
@@ -96,6 +111,9 @@ public class CascadeHandler implements QuestionHandler {
         }
     }
 
+    /**
+     * 统计
+     */
     @Override
     public QuestionStatVo stat(QuestionPayload payload, List<AnswerValue> answers) {
         CascadeSchema schema = schema(payload);
@@ -151,6 +169,9 @@ public class CascadeHandler implements QuestionHandler {
         return vo;
     }
 
+    /**
+     * 回显
+     */
     @Override
     public AnswerRenderVo render(QuestionPayload payload, AnswerValue answer, RenderContext ctx) {
         CascadeSchema schema = schema(payload);
@@ -176,6 +197,9 @@ public class CascadeHandler implements QuestionHandler {
         return vo;
     }
 
+    /**
+     * 提取级联作答的路径列表
+     */
     private List<String> pathOf(AnswerValue answer) {
         List<String> path = new ArrayList<>();
         if (answer == null) {
@@ -197,6 +221,9 @@ public class CascadeHandler implements QuestionHandler {
         return path;
     }
 
+    /**
+     * 解析并校验级联题 schema
+     */
     private CascadeSchema schema(QuestionPayload payload) {
         JsonNode schema = parser.parse(payload.optionsSchema());
         if (!schema.isObject()) {

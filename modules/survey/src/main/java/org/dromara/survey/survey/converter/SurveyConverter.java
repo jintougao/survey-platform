@@ -46,13 +46,22 @@ import java.util.function.Consumer;
  */
 public final class SurveyConverter {
 
+    /**
+     * 私有构造，工具类禁止实例化
+     */
     private SurveyConverter() {
     }
 
+    /**
+     * 问卷分页查询入参 VO 转 DTO
+     */
     public static SurveyQueryDto toQueryDto(SurveyPageReqVo reqVo) {
         return MapstructUtils.convert(reqVo, SurveyQueryDto.class);
     }
 
+    /**
+     * 问卷 DTO 转 VO，补充状态中文文案
+     */
     public static SurveyVo toVo(SurveyDto dto) {
         SurveyVo vo = MapstructUtils.convert(dto, SurveyVo.class);
         if (vo != null) {
@@ -61,12 +70,18 @@ public final class SurveyConverter {
         return vo;
     }
 
+    /**
+     * 问卷 DTO 列表转 VO 列表，补充状态中文文案
+     */
     public static List<SurveyVo> toVoList(List<SurveyDto> list) {
         List<SurveyVo> voList = MapstructUtils.convert(list, SurveyVo.class);
         fill(voList, vo -> vo.setStatusLabel(SurveyStatusEnum.labelOf(vo.getStatus())));
         return voList;
     }
 
+    /**
+     * 问卷版本 DTO 转 VO，补充版本状态中文文案
+     */
     public static SurveyVersionVo toVersionVo(SurveyVersionDto dto) {
         SurveyVersionVo vo = MapstructUtils.convert(dto, SurveyVersionVo.class);
         if (vo != null) {
@@ -75,51 +90,81 @@ public final class SurveyConverter {
         return vo;
     }
 
+    /**
+     * 问卷版本 DTO 列表转 VO 列表，补充版本状态中文文案
+     */
     public static List<SurveyVersionVo> toVersionVoList(List<SurveyVersionDto> list) {
         List<SurveyVersionVo> voList = MapstructUtils.convert(list, SurveyVersionVo.class);
         fill(voList, vo -> vo.setStatusLabel(VersionStatusEnum.labelOf(vo.getStatus())));
         return voList;
     }
 
+    /**
+     * 问卷详情 DTO 转 VO（含生效版本、查看版本、题目与逻辑规则）
+     */
     public static SurveyDetailVo toDetailVo(SurveyDetailDto dto) {
         SurveyDetailVo vo = MapstructUtils.convert(dto, SurveyDetailVo.class);
         if (vo != null) {
             vo.setStatusLabel(SurveyStatusEnum.labelOf(vo.getStatus()));
             vo.setActiveVersion(toVersionVo(dto.getActiveVersion()));
+            vo.setVersion(toVersionVo(dto.getVersion()));
+            vo.setQuestions(MapstructUtils.convert(dto.getQuestions(), VersionQuestionVo.class));
+            vo.setLogicRules(toLogicRuleVoList(dto.getLogicRules()));
         }
         return vo;
     }
 
     // ---------- 写入链路 VO → DTO ----------
 
+    /**
+     * 问卷保存入参 VO 转 DTO
+     */
     public static SurveySaveDto toSaveDto(SurveySaveVo vo) {
         return MapstructUtils.convert(vo, SurveySaveDto.class);
     }
 
+    /**
+     * 版本设置修改入参 VO 转 DTO
+     */
     public static SurveyVersionUpdateDto toVersionUpdateDto(SurveyVersionUpdateVo vo) {
         return MapstructUtils.convert(vo, SurveyVersionUpdateDto.class);
     }
 
+    /**
+     * 题目保存入参 VO 转 DTO
+     */
     public static QuestionSaveDto toQuestionSaveDto(QuestionSaveVo vo) {
         return MapstructUtils.convert(vo, QuestionSaveDto.class);
     }
 
+    /**
+     * 逻辑规则保存入参 VO 列表转 DTO 列表
+     */
     public static List<LogicRuleSaveDto> toLogicRuleSaveDtoList(List<LogicRuleSaveVo> list) {
         return MapstructUtils.convert(list, LogicRuleSaveDto.class);
     }
 
     // ---------- 写入链路 DTO → 结果 VO ----------
 
+    /**
+     * 新建问卷结果 DTO 转 VO
+     */
     public static SurveyCreateResultVo toCreateResultVo(SurveyCreateResultDto dto) {
         SurveyCreateResultVo vo = new SurveyCreateResultVo();
         if (dto != null) {
             vo.setSurveyId(dto.getSurveyId());
             vo.setVersionId(dto.getVersionId());
             vo.setVersionNo(dto.getVersionNo());
+            vo.setQuestionCount(dto.getQuestionCount());
+            vo.setSourceTemplateId(dto.getSourceTemplateId());
+            vo.setSourceTemplateVersionNo(dto.getSourceTemplateVersionNo());
         }
         return vo;
     }
 
+    /**
+     * 题目保存结果 DTO 转 VO
+     */
     public static QuestionSaveResultVo toQuestionSaveResultVo(QuestionSaveResultDto dto) {
         QuestionSaveResultVo vo = new QuestionSaveResultVo();
         if (dto != null) {
@@ -130,6 +175,9 @@ public final class SurveyConverter {
         return vo;
     }
 
+    /**
+     * 逻辑规则 DTO 转 VO（选项键 JSON 转为列表）
+     */
     public static LogicRuleVo toLogicRuleVo(LogicRuleDto dto) {
         LogicRuleVo vo = new LogicRuleVo();
         if (dto == null) {
@@ -152,20 +200,32 @@ public final class SurveyConverter {
         return vo;
     }
 
+    /**
+     * 逻辑规则 DTO 列表转 VO 列表
+     */
     public static List<LogicRuleVo> toLogicRuleVoList(List<LogicRuleDto> list) {
         return list == null ? List.of() : list.stream().map(SurveyConverter::toLogicRuleVo).toList();
     }
 
     // ---------- 多语言文本 / 预览 ----------
 
+    /**
+     * 多语言文本 DTO 列表转 VO 列表
+     */
     public static List<SurveyTextVo> toTextVoList(List<SurveyTextDto> list) {
         return MapstructUtils.convert(list, SurveyTextVo.class);
     }
 
+    /**
+     * 多语言文本 VO 列表转 DTO 列表
+     */
     public static List<SurveyTextDto> toTextDtoList(List<SurveyTextVo> list) {
         return MapstructUtils.convert(list, SurveyTextDto.class);
     }
 
+    /**
+     * 缺失译文明细 DTO 列表转 VO 列表
+     */
     public static List<MissingTranslationVo> toMissingVoList(List<MissingTranslationDto> list) {
         List<MissingTranslationVo> result = new java.util.ArrayList<>();
         if (list == null) {
@@ -184,6 +244,9 @@ public final class SurveyConverter {
         return result;
     }
 
+    /**
+     * 版本预览 DTO 转 VO
+     */
     public static SurveyPreviewVo toPreviewVo(SurveyPreviewDto dto) {
         SurveyPreviewVo vo = new SurveyPreviewVo();
         if (dto == null) {
@@ -195,6 +258,9 @@ public final class SurveyConverter {
         return vo;
     }
 
+    /**
+     * 对列表中的每个元素执行指定回调
+     */
     private static <T> void fill(List<T> list, Consumer<T> consumer) {
         if (list != null) {
             list.forEach(consumer);

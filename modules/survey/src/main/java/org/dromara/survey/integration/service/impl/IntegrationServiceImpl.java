@@ -79,6 +79,9 @@ public class IntegrationServiceImpl implements IIntegrationService {
     @Value("${survey.webhook.max-retries:5}")
     private int webhookMaxRetries = 5;
 
+    /**
+     * 分页查询开放平台应用
+     */
     @Override
     public Page<SurveyOpenAppDto> appPage(SurveyOpenAppDto query, PageQuery pageQuery) {
         QueryWrapper<SurveyOpenApp> wrapper = new QueryWrapper<>();
@@ -98,6 +101,9 @@ public class IntegrationServiceImpl implements IIntegrationService {
         return result;
     }
 
+    /**
+     * 新建开放平台应用（自动生成 appKey 与 appSecret）
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Long saveApp(SurveyOpenAppDto dto) {
@@ -124,6 +130,9 @@ public class IntegrationServiceImpl implements IIntegrationService {
         return entity.getId();
     }
 
+    /**
+     * 修改开放平台应用（忽略前端回传的密钥）
+     */
     @Override
     public void updateApp(SurveyOpenAppDto dto) {
         SurveyOpenApp exist = appMapper.selectById(dto == null ? null : dto.getId());
@@ -139,6 +148,9 @@ public class IntegrationServiceImpl implements IIntegrationService {
         appMapper.updateById(entity);
     }
 
+    /**
+     * 删除开放平台应用
+     */
     @Override
     public void removeApps(List<Long> ids) {
         if (ids != null && !ids.isEmpty()) {
@@ -146,6 +158,7 @@ public class IntegrationServiceImpl implements IIntegrationService {
         }
     }
 
+    /** 轮换密钥（返回新密钥） */
     @Override
     public String rotateSecret(Long id) {
         SurveyOpenApp app = appMapper.selectById(id);
@@ -159,6 +172,9 @@ public class IntegrationServiceImpl implements IIntegrationService {
         return app.getAppSecret();
     }
 
+    /**
+     * 查询 Webhook 配置
+     */
     @Override
     public SurveyWebhookConfigDto getWebhook() {
         SurveyWebhookConfig config = webhookMapper.selectOne(Wrappers.<SurveyWebhookConfig>lambdaQuery()
@@ -166,6 +182,9 @@ public class IntegrationServiceImpl implements IIntegrationService {
         return config == null ? null : MapstructUtils.convert(config, SurveyWebhookConfigDto.class);
     }
 
+    /**
+     * 保存 Webhook 配置（首次自动生成签名密钥）
+     */
     @Override
     public Long saveWebhook(SurveyWebhookConfigDto dto) {
         if (dto == null) {
@@ -191,6 +210,9 @@ public class IntegrationServiceImpl implements IIntegrationService {
         return entity.getId();
     }
 
+    /**
+     * 发送 Webhook 测试事件
+     */
     @Override
     public void testWebhook() {
         SurveyWebhookConfig config = webhookMapper.selectOne(Wrappers.<SurveyWebhookConfig>lambdaQuery()
@@ -201,6 +223,9 @@ public class IntegrationServiceImpl implements IIntegrationService {
         deliverWebhook(config, "webhook.test", "{\"message\":\"webhook test\"}", 0, null);
     }
 
+    /**
+     * 分页查询 Webhook 投递日志
+     */
     @Override
     public Page<SurveyWebhookLogDto> webhookLogPage(PageQuery pageQuery) {
         Page<SurveyWebhookLog> page = webhookLogMapper.selectPage(pageQuery.build(),
@@ -214,6 +239,9 @@ public class IntegrationServiceImpl implements IIntegrationService {
         return result;
     }
 
+    /**
+     * 分页查询事件规则
+     */
     @Override
     public Page<SurveyEventRuleDto> eventRulePage(SurveyEventRuleDto query, PageQuery pageQuery) {
         QueryWrapper<SurveyEventRule> wrapper = new QueryWrapper<>();
@@ -233,6 +261,9 @@ public class IntegrationServiceImpl implements IIntegrationService {
         return result;
     }
 
+    /**
+     * 新建事件规则
+     */
     @Override
     public Long saveEventRule(SurveyEventRuleDto dto) {
         if (dto == null || StringUtils.isBlank(dto.getEventCode())) {
@@ -251,6 +282,9 @@ public class IntegrationServiceImpl implements IIntegrationService {
         return entity.getId();
     }
 
+    /**
+     * 修改事件规则
+     */
     @Override
     public void updateEventRule(SurveyEventRuleDto dto) {
         if (dto == null || dto.getId() == null) {
@@ -262,6 +296,9 @@ public class IntegrationServiceImpl implements IIntegrationService {
         eventRuleMapper.updateById(entity);
     }
 
+    /**
+     * 删除事件规则
+     */
     @Override
     public void removeEventRules(List<Long> ids) {
         if (ids != null && !ids.isEmpty()) {
@@ -269,6 +306,9 @@ public class IntegrationServiceImpl implements IIntegrationService {
         }
     }
 
+    /**
+     * 模拟触发事件规则（写入事件外发队列）
+     */
     @Override
     public void simulateEventRule(Long id) {
         SurveyEventRule rule = eventRuleMapper.selectById(id);
@@ -286,6 +326,7 @@ public class IntegrationServiceImpl implements IIntegrationService {
         outboxMapper.insert(outbox);
     }
 
+    /** 开放平台验签（成功返回应用信息，失败抛业务异常） */
     @Override
     public SurveyOpenAppDto verifyOpenRequest(String appKey, String timestamp, String nonce, String sign,
                                               String body, String path, String method, String clientIp) {
@@ -364,6 +405,7 @@ public class IntegrationServiceImpl implements IIntegrationService {
         }
     }
 
+    /** 投递 Outbox 待发送事件（写 Webhook 日志并置已发送） */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public int dispatchOutbox() {
@@ -417,6 +459,9 @@ public class IntegrationServiceImpl implements IIntegrationService {
         return sent;
     }
 
+    /**
+     * 查询集成概览统计
+     */
     @Override
     public Map<String, Object> overview() {
         Map<String, Object> result = new LinkedHashMap<>();
@@ -430,6 +475,7 @@ public class IntegrationServiceImpl implements IIntegrationService {
         return result;
     }
 
+    /** 接收业务事件（写 Outbox 待投递） */
     @Override
     public void acceptEvent(String eventCode, String payload) {
         SurveyEventOutbox outbox = new SurveyEventOutbox();
@@ -505,6 +551,9 @@ public class IntegrationServiceImpl implements IIntegrationService {
         return envelope.toString();
     }
 
+    /**
+     * 应用实体转 DTO（密钥脱敏展示）
+     */
     private SurveyOpenAppDto toAppDto(SurveyOpenApp app) {
         SurveyOpenAppDto dto = MapstructUtils.convert(app, SurveyOpenAppDto.class);
         if (dto != null && dto.getAppSecret() != null && dto.getAppSecret().length() > 8) {
@@ -592,6 +641,9 @@ public class IntegrationServiceImpl implements IIntegrationService {
         return false;
     }
 
+    /**
+     * 判断 IPv4 地址是否命中 CIDR 网段
+     */
     private boolean cidrMatches(String cidr, String ip) {
         String[] parts = cidr.split("/");
         if (parts.length != 2) {
@@ -615,6 +667,9 @@ public class IntegrationServiceImpl implements IIntegrationService {
         return (ipNum & mask) == (netNum & mask);
     }
 
+    /**
+     * IPv4 地址转长整型（非法地址返回 -1）
+     */
     private long ipv4ToLong(String ip) {
         if (ip == null) {
             return -1L;
@@ -638,6 +693,9 @@ public class IntegrationServiceImpl implements IIntegrationService {
         }
     }
 
+    /**
+     * 计算字符串的 SHA-256 十六进制摘要
+     */
     private String sha256Hex(String value) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
@@ -652,6 +710,9 @@ public class IntegrationServiceImpl implements IIntegrationService {
         }
     }
 
+    /**
+     * 计算 HMAC-SHA256 十六进制签名
+     */
     private String hmacSha256(String secret, String data) {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");

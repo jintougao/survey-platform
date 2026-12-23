@@ -11,11 +11,23 @@ import java.util.List;
  */
 public interface ISurveyApprovalFlowService {
 
+    /**
+     * 分页查询审批流程设置
+     */
     Page<ApprovalFlowDto> page(ApprovalFlowDto query, PageQuery pageQuery);
 
+    /**
+     * 新建审批流程设置
+     */
     void create(ApprovalFlowDto dto);
 
+    /**
+     * 修改审批流程设置
+     */
     void update(ApprovalFlowDto dto);
 
+    /**
+     * 删除审批流程设置
+     */
     void delete(List<Long> ids);
 }

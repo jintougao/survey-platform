@@ -35,6 +35,15 @@ public interface ISurveyService {
     SurveyDetailDto detail(Long id);
 
     /**
+     * 查询问卷详情（含查看版本与题目、逻辑规则）
+     *
+     * @param id        问卷ID
+     * @param versionId 查看版本ID（可选；缺省取生效版本，否则取最新版本）
+     * @return 问卷详情 DTO
+     */
+    SurveyDetailDto detail(Long id, Long versionId);
+
+    /**
      * 查询问卷版本列表（按版本号倒序，排除已删除版本）
      *
      * @param surveyId 问卷ID

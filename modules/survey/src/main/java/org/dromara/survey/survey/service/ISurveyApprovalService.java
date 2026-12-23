@@ -11,15 +11,33 @@ import java.util.List;
  */
 public interface ISurveyApprovalService {
 
+    /**
+     * 提交版本审批（提交人为当前层审批人时自动通过该层）
+     */
     ApprovalSubmitResultDto submit(Long versionId, String submitNote);
 
+    /**
+     * 审批通过当前任务
+     */
     void approve(Long taskId, String comment);
 
+    /**
+     * 审批驳回当前任务
+     */
     void reject(Long taskId, String comment);
 
+    /**
+     * 撤回审批单
+     */
     void withdraw(Long approvalId);
 
+    /**
+     * 查询版本的全部审批记录
+     */
     List<ApprovalDto> listByVersion(Long versionId);
 
+    /**
+     * 查询当前用户的待办审批任务
+     */
     List<ApprovalTaskDto> myPendingTasks();
 }

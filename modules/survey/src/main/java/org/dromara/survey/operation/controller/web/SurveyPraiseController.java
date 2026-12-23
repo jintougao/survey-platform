@@ -39,6 +39,9 @@ public class SurveyPraiseController extends BaseController {
 
     private final ISurveyPraiseService praiseService;
 
+    /**
+     * 分页查询表扬记录
+     */
     @SaCheckPermission("survey:praise:list")
     @GetMapping("/page")
     public TableDataInfo<SurveyPraiseVo> page(SurveyPraiseVo reqVo, PageQuery pageQuery) {
@@ -46,12 +49,18 @@ public class SurveyPraiseController extends BaseController {
         return TableDataInfo.build(page.convert(dto -> VoConverter.toVo(dto, SurveyPraiseVo.class)));
     }
 
+    /**
+     * 查询表扬统计
+     */
     @SaCheckPermission("survey:praise:stats")
     @GetMapping("/stats")
     public R<Object> stats() {
         return R.ok(praiseService.stats());
     }
 
+    /**
+     * 新增表扬记录
+     */
     @SaCheckPermission("survey:praise:add")
     @Log(title = "表扬记录", businessType = BusinessType.INSERT)
     @PostMapping
@@ -59,6 +68,9 @@ public class SurveyPraiseController extends BaseController {
         return R.ok(praiseService.save(VoConverter.toDto(reqVo, SurveyPraiseDto.class)));
     }
 
+    /**
+     * 修改表扬记录
+     */
     @SaCheckPermission("survey:praise:edit")
     @Log(title = "表扬记录", businessType = BusinessType.UPDATE)
     @PutMapping
@@ -67,6 +79,9 @@ public class SurveyPraiseController extends BaseController {
         return R.ok();
     }
 
+    /**
+     * 删除表扬记录
+     */
     @SaCheckPermission("survey:praise:remove")
     @Log(title = "表扬记录", businessType = BusinessType.DELETE)
     @DeleteMapping("/{ids}")
@@ -75,6 +90,9 @@ public class SurveyPraiseController extends BaseController {
         return R.ok();
     }
 
+    /**
+     * AI 识别表扬内容并预填字段
+     */
     @SaCheckPermission("survey:praise:add")
     @PostMapping("/ai-extract")
     public R<PraiseExtractVo> aiExtract(@RequestBody Map<String, String> body) {

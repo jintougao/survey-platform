@@ -84,6 +84,9 @@ public class SurveySaveVo implements Serializable {
 
     // ---------- 新建问卷时 V1 草稿默认设置 ----------
 
+    /**
+     * 版本备注名
+     */
     @Size(max = 200, message = "版本备注名长度不能超过{max}个字符")
     private String versionName;
 
@@ -136,4 +139,16 @@ public class SurveySaveVo implements Serializable {
      * 采集窗口结束时间
      */
     private Date endTime;
+
+    // ---------- 新建问卷时可选：选择模板 / 批量初始题目 ----------
+
+    /**
+     * 选择模板创建时传：模板版本ID（启用模板的启用版本）
+     */
+    private Long templateVersionId;
+
+    /**
+     * 批量新增初始题目（仅新建时生效；结构同单题保存）
+     */
+    private List<QuestionSaveVo> questions;
 }

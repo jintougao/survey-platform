@@ -45,9 +45,15 @@ import java.util.Map;
  */
 public final class AnswerConverter {
 
+    /**
+     * 私有构造，工具类禁止实例化
+     */
     private AnswerConverter() {
     }
 
+    /**
+     * 问卷入口 DTO 转 VO
+     */
     public static SurveyEntryVo toEntryVo(SurveyEntryDto dto) {
         SurveyEntryVo vo = new SurveyEntryVo();
         if (dto == null) {
@@ -65,6 +71,9 @@ public final class AnswerConverter {
         return vo;
     }
 
+    /**
+     * C 端问卷详情 DTO 转 VO
+     */
     public static AppSurveyDetailVo toAppDetailVo(AppSurveyDetailDto dto) {
         AppSurveyDetailVo vo = new AppSurveyDetailVo();
         if (dto == null) {
@@ -105,6 +114,9 @@ public final class AnswerConverter {
         return vo;
     }
 
+    /**
+     * 增量文本 DTO 转 VO
+     */
     public static TextsVo toTextsVo(Integer lang, List<SurveyTextDto> texts) {
         TextsVo vo = new TextsVo();
         vo.setLang(lang);
@@ -112,6 +124,9 @@ public final class AnswerConverter {
         return vo;
     }
 
+    /**
+     * 提交答卷入参 VO 转 DTO
+     */
     public static AnswerSubmitDto toSubmitDto(AnswerSubmitVo reqVo) {
         AnswerSubmitDto dto = new AnswerSubmitDto();
         if (reqVo == null) {
@@ -146,6 +161,9 @@ public final class AnswerConverter {
         return dto;
     }
 
+    /**
+     * 提交答卷结果 DTO 转 VO
+     */
     public static AnswerSubmitResultVo toSubmitResultVo(AnswerSubmitResultDto dto) {
         AnswerSubmitResultVo vo = new AnswerSubmitResultVo();
         if (dto != null) {
@@ -156,10 +174,16 @@ public final class AnswerConverter {
         return vo;
     }
 
+    /**
+     * 将草稿保存入参的作答内容转为 JSON 字符串
+     */
     public static String toAnswersJson(DraftSaveVo vo) {
         return vo == null || vo.getAnswers() == null ? null : vo.getAnswers().toString();
     }
 
+    /**
+     * 草稿 DTO 转 VO
+     */
     public static DraftVo toDraftVo(AnswerDraftDto dto) {
         if (dto == null) {
             return null;
@@ -173,6 +197,9 @@ public final class AnswerConverter {
 
     // ---------- 管理端 ----------
 
+    /**
+     * 答卷列表查询 VO 转 DTO
+     */
     public static AnswerQueryDto toQueryDto(AnswerPageReqVo reqVo) {
         AnswerQueryDto dto = new AnswerQueryDto();
         if (reqVo == null) {
@@ -188,6 +215,9 @@ public final class AnswerConverter {
         return dto;
     }
 
+    /**
+     * 答卷 DTO 转 VO（按匿名等级脱敏作答人与业务标识）
+     */
     public static AnswerVo toAnswerVo(SurveyAnswerDto dto) {
         AnswerVo vo = new AnswerVo();
         if (dto == null) {
@@ -223,6 +253,9 @@ public final class AnswerConverter {
         return vo;
     }
 
+    /**
+     * 答卷 DTO 列表转 VO 列表
+     */
     public static List<AnswerVo> toAnswerVoList(List<SurveyAnswerDto> list) {
         List<AnswerVo> result = new ArrayList<>();
         if (list != null) {
@@ -231,6 +264,9 @@ public final class AnswerConverter {
         return result;
     }
 
+    /**
+     * 答卷详情 DTO 转 VO（含逐题作答回显）
+     */
     public static AnswerDetailVo toDetailVo(AnswerDetailDto dto) {
         AnswerDetailVo vo = new AnswerDetailVo();
         if (dto == null) {
@@ -255,6 +291,9 @@ public final class AnswerConverter {
         return vo;
     }
 
+    /**
+     * 答卷指标 DTO 转 VO
+     */
     public static AnswerMetricsVo toMetricsVo(AnswerMetricsDto dto) {
         AnswerMetricsVo vo = new AnswerMetricsVo();
         if (dto == null) {
@@ -271,6 +310,9 @@ public final class AnswerConverter {
         return vo;
     }
 
+    /**
+     * 回收池统计 DTO 转 VO
+     */
     public static PoolStatsVo toPoolStatsVo(PoolStatsDto dto) {
         PoolStatsVo vo = new PoolStatsVo();
         if (dto == null) {
@@ -283,6 +325,9 @@ public final class AnswerConverter {
         return vo;
     }
 
+    /**
+     * 答卷导出明细 DTO 列表转 VO 列表
+     */
     public static List<AnswerExportVo> toExportVoList(List<AnswerExportDto> list) {
         List<AnswerExportVo> result = new ArrayList<>();
         if (list == null) {
@@ -308,6 +353,9 @@ public final class AnswerConverter {
         return result;
     }
 
+    /**
+     * 姓名脱敏（保留首字，其余以*替代）
+     */
     private static String maskName(String name) {
         if (StringUtils.isBlank(name) || name.length() <= 1) {
             return name;

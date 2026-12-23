@@ -17,9 +17,15 @@ import java.util.List;
  */
 public final class ApprovalConverter {
 
+    /**
+     * 私有构造，工具类禁止实例化
+     */
     private ApprovalConverter() {
     }
 
+    /**
+     * 审批流程设置 VO 转 DTO
+     */
     public static ApprovalFlowDto toFlowDto(ApprovalFlowVo vo) {
         ApprovalFlowDto dto = new ApprovalFlowDto();
         if (vo == null) {
@@ -38,6 +44,9 @@ public final class ApprovalConverter {
         return dto;
     }
 
+    /**
+     * 审批流程设置 DTO 转 VO
+     */
     public static ApprovalFlowVo toFlowVo(ApprovalFlowDto dto) {
         ApprovalFlowVo vo = new ApprovalFlowVo();
         if (dto == null) {
@@ -58,6 +67,9 @@ public final class ApprovalConverter {
         return vo;
     }
 
+    /**
+     * 审批任务 DTO 转 VO
+     */
     public static ApprovalTaskVo toTaskVo(ApprovalTaskDto dto) {
         ApprovalTaskVo vo = new ApprovalTaskVo();
         if (dto == null) {
@@ -80,6 +92,9 @@ public final class ApprovalConverter {
         return vo;
     }
 
+    /**
+     * 审批实例 DTO 转 VO
+     */
     public static ApprovalVo toVo(ApprovalDto dto) {
         ApprovalVo vo = new ApprovalVo();
         if (dto == null) {
@@ -111,6 +126,9 @@ public final class ApprovalConverter {
         return vo;
     }
 
+    /**
+     * 审批实例 DTO 列表转 VO 列表
+     */
     public static List<ApprovalVo> toVoList(List<ApprovalDto> list) {
         List<ApprovalVo> result = new ArrayList<>();
         if (list != null) {
@@ -119,6 +137,9 @@ public final class ApprovalConverter {
         return result;
     }
 
+    /**
+     * 提交审批结果 DTO 转 VO
+     */
     public static ApprovalSubmitResultVo toResultVo(ApprovalSubmitResultDto dto) {
         ApprovalSubmitResultVo vo = new ApprovalSubmitResultVo();
         if (dto != null) {

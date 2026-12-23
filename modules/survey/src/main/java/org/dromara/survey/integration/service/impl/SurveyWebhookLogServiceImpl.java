@@ -13,6 +13,9 @@ import org.springframework.stereotype.Service;
 @Service
 public class SurveyWebhookLogServiceImpl extends AbstractCrudService<SurveyWebhookLogMapper, SurveyWebhookLog, SurveyWebhookLogDto> implements ISurveyWebhookLogService {
 
+    /**
+     * 构造 Webhook 投递日志 CRUD 服务
+     */
     public SurveyWebhookLogServiceImpl(SurveyWebhookLogMapper mapper) {
         super(mapper, SurveyWebhookLog.class, SurveyWebhookLogDto.class);
     }

@@ -23,6 +23,9 @@ public enum SurveyLangEnum {
     private final Integer code;
     private final String label;
 
+    /**
+     * 按编码获取语言枚举
+     */
     public static SurveyLangEnum of(Integer code) {
         if (code == null) {
             throw new ServiceException("语言配置非法：语言不能为空");
@@ -33,6 +36,9 @@ public enum SurveyLangEnum {
             .orElseThrow(() -> new ServiceException("不支持的语言码: " + code));
     }
 
+    /**
+     * 判断语言编码是否合法
+     */
     public static boolean isValid(Integer code) {
         return code != null && Arrays.stream(values()).anyMatch(item -> item.code.equals(code));
     }

@@ -51,6 +51,9 @@ public class SurveyTemplateQuestionServiceImpl implements ISurveyTemplateQuestio
     private final ISysDeptService deptService;
     private final QuestionDefinitionValidator questionDefinitionValidator;
 
+    /**
+     * 模板题目新增：新建题目库行或引用已有启用可见题目，并插入模板版本题目关系行
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public QuestionSaveResultDto add(Long versionId, QuestionSaveDto dto) {
@@ -87,6 +90,9 @@ public class SurveyTemplateQuestionServiceImpl implements ISurveyTemplateQuestio
         return buildResult(relation.getId(), question.getId(), relation.getQuestionNo());
     }
 
+    /**
+     * 模板题目修改/排序：卷内配置改关系行；题目内容编辑按写时复制
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public QuestionSaveResultDto update(Long versionId, QuestionSaveDto dto) {
@@ -182,6 +188,9 @@ public class SurveyTemplateQuestionServiceImpl implements ISurveyTemplateQuestio
         return buildResult(relation.getId(), finalQuestionId, finalQuestionNo);
     }
 
+    /**
+     * 模板题目删除（软删关系行 enable=9，不删题目库行）
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void delete(Long versionId, List<Long> ids) {
@@ -202,6 +211,9 @@ public class SurveyTemplateQuestionServiceImpl implements ISurveyTemplateQuestio
         syncTemplateQuestionCount(version.getTemplateId(), versionId);
     }
 
+    /**
+     * 修改模板版本设置（仅草稿；含默认作答设置与 layoutJson）
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void updateVersionSettings(Long versionId, SurveyTemplateVersionDto dto) {
@@ -253,6 +265,9 @@ public class SurveyTemplateQuestionServiceImpl implements ISurveyTemplateQuestio
         templateVersionMapper.updateById(version);
     }
 
+    /**
+     * 获取可编辑的模板版本（仅草稿版本）
+     */
     private SurveyTemplateVersion requireEditableVersion(Long versionId) {
         if (versionId == null) {
             throw new ServiceException("模板版本ID不能为空");
@@ -267,6 +282,9 @@ public class SurveyTemplateQuestionServiceImpl implements ISurveyTemplateQuestio
         return version;
     }
 
+    /**
+     * 根据保存入参构建题目库实体
+     */
     private Question buildQuestion(QuestionSaveDto dto) {
         Question q = new Question();
         QuestionSaveSupport.applyContent(q, dto);
@@ -282,6 +300,9 @@ public class SurveyTemplateQuestionServiceImpl implements ISurveyTemplateQuestio
         }
     }
 
+    /**
+     * 根据保存入参构建模板版本题目关系行
+     */
     private SurveyTemplateVersionQuestion buildRelation(SurveyTemplateVersion version, QuestionSaveDto dto,
                                                         Long questionId, Integer questionNo) {
         SurveyTemplateVersionQuestion relation = new SurveyTemplateVersionQuestion();
@@ -312,6 +333,9 @@ public class SurveyTemplateQuestionServiceImpl implements ISurveyTemplateQuestio
         return relation;
     }
 
+    /**
+     * 校验题目序号在模板版本内唯一
+     */
     private void checkQuestionNoUnique(Long versionId, Integer questionNo, Long excludeId) {
         long count = templateQuestionMapper.selectCount(Wrappers.<SurveyTemplateVersionQuestion>lambdaQuery()
             .eq(SurveyTemplateVersionQuestion::getVersionId, versionId)
@@ -323,6 +347,9 @@ public class SurveyTemplateQuestionServiceImpl implements ISurveyTemplateQuestio
         }
     }
 
+    /**
+     * 校验题目码号在模板版本内唯一且长度合规
+     */
     private void checkQuestionCodeUnique(Long versionId, String questionCode, Long excludeId) {
         if (StringUtils.isBlank(questionCode)) {
             return;
@@ -366,6 +393,9 @@ public class SurveyTemplateQuestionServiceImpl implements ISurveyTemplateQuestio
         return typeByNo;
     }
 
+    /**
+     * 同步模板题目数量到模板表
+     */
     private void syncTemplateQuestionCount(Long templateId, Long versionId) {
         SurveyTemplate template = templateMapper.selectById(templateId);
         if (template == null) {
@@ -384,6 +414,9 @@ public class SurveyTemplateQuestionServiceImpl implements ISurveyTemplateQuestio
         }
     }
 
+    /**
+     * 构造题目保存结果
+     */
     private QuestionSaveResultDto buildResult(Long relationId, Long questionId, Integer questionNo) {
         QuestionSaveResultDto result = new QuestionSaveResultDto();
         result.setRelationId(relationId);

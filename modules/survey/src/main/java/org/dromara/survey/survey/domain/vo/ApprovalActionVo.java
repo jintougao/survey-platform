@@ -13,6 +13,9 @@ import java.io.Serializable;
 public class ApprovalActionVo implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
+    /**
+     * 审批意见
+     */
     @Size(max = 1000, message = "审批意见不能超过1000个字符")
     private String comment;
 }

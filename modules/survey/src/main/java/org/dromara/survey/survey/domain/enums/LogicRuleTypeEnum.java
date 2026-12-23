@@ -20,6 +20,9 @@ public enum LogicRuleTypeEnum {
     private final Integer code;
     private final String label;
 
+    /**
+     * 按编码获取逻辑规则类型枚举
+     */
     public static LogicRuleTypeEnum of(Integer code) {
         return Arrays.stream(values())
             .filter(item -> item.code.equals(code))

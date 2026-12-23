@@ -103,6 +103,9 @@ public class TranslationCompletenessChecker {
         }
     }
 
+    /**
+     * 校验单道题目在目标语言下的必填译文是否齐全
+     */
     private void checkRequired(List<String> missing, SurveyVersionQuestion relation, Question question,
                                Integer lang, Set<String> validKeys) {
         Long qid = question.getId();
@@ -135,6 +138,9 @@ public class TranslationCompletenessChecker {
         }
     }
 
+    /**
+     * 校验单个译文字段是否存在，缺失时记录明细
+     */
     private void checkField(List<String> missing, Set<String> validKeys, Long questionId, Integer lang,
                             String field, String optionKey, String desc) {
         if (!validKeys.contains(key(questionId, lang, field, optionKey))) {
@@ -142,6 +148,9 @@ public class TranslationCompletenessChecker {
         }
     }
 
+    /**
+     * 构造题目译文存在性校验键
+     */
     private String key(Long questionId, Integer lang, String field, String optionKey) {
         return questionId + "|" + lang + "|" + field + "|" + (optionKey == null ? "" : optionKey);
     }

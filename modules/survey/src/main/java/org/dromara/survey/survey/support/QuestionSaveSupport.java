@@ -15,9 +15,15 @@ import java.util.Objects;
  */
 public final class QuestionSaveSupport {
 
+    /**
+     * 私有构造，工具类禁止实例化
+     */
     private QuestionSaveSupport() {
     }
 
+    /**
+     * 将入参 DTO 的题目内容字段写入题目实体
+     */
     public static void applyContent(Question question, QuestionSaveDto dto) {
         question.setQuestionType(dto.getQuestionType());
         question.setRatingMode(dto.getRatingMode() == null ? 0 : dto.getRatingMode());
@@ -36,6 +42,9 @@ public final class QuestionSaveSupport {
         question.setRelatedDeptId(dto.getRelatedDeptId());
     }
 
+    /**
+     * 判断入参 DTO 是否携带任一题目内容字段
+     */
     public static boolean hasContentField(QuestionSaveDto dto) {
         return dto.getQuestionType() != null || dto.getQuestionTitle() != null || dto.getQuestionText() != null
             || dto.getFillHint() != null || dto.getOptions() != null || dto.getOptionsSchema() != null
@@ -43,6 +52,9 @@ public final class QuestionSaveSupport {
             || dto.getBelongScope() != null || dto.getRelatedDeptId() != null;
     }
 
+    /**
+     * 合并已有题目与入参 DTO，得到用于校验与差异判断的候选内容
+     */
     public static QuestionSaveDto buildCandidate(Question existing, QuestionSaveDto dto) {
         QuestionSaveDto candidate = new QuestionSaveDto();
         candidate.setQuestionType(dto.getQuestionType() != null ? dto.getQuestionType() : existing.getQuestionType());
@@ -65,6 +77,9 @@ public final class QuestionSaveSupport {
         return candidate;
     }
 
+    /**
+     * 比较已有题目与候选内容是否存在实质差异
+     */
     public static boolean isContentChanged(Question existing, QuestionSaveDto candidate) {
         return !Objects.equals(existing.getQuestionType(), candidate.getQuestionType())
             || !Objects.equals(nvl(existing.getRatingMode()), nvl(candidate.getRatingMode()))
@@ -83,24 +98,39 @@ public final class QuestionSaveSupport {
             || !Objects.equals(existing.getRelatedDeptId(), candidate.getRelatedDeptId());
     }
 
+    /**
+     * 校验二值开关字段只能为 0 或 1
+     */
     public static void validateBinaryFlag(Integer value, String message) {
         if (!Integer.valueOf(0).equals(value) && !Integer.valueOf(1).equals(value)) {
             throw new ServiceException(message);
         }
     }
 
+    /**
+     * 去除字符串首尾空白，空串归一化为 null
+     */
     public static String trimToNull(String value) {
         return StringUtils.isBlank(value) ? null : value.trim();
     }
 
+    /**
+     * 解析 JSON 字符串，空串返回 null
+     */
     private static JsonNode parseJson(String json) {
         return StringUtils.isBlank(json) ? null : JsonSupport.parse(json);
     }
 
+    /**
+     * 将 null 的整数归一化为 0
+     */
     private static Integer nvl(Integer value) {
         return value == null ? 0 : value;
     }
 
+    /**
+     * 比较两个 BigDecimal 数值是否相等（忽略精度差异）
+     */
     private static boolean decimalEquals(BigDecimal a, BigDecimal b) {
         if (a == null || b == null) {
             return a == null && b == null;

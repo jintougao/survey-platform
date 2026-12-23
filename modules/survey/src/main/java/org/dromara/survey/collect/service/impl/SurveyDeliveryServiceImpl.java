@@ -63,6 +63,9 @@ public class SurveyDeliveryServiceImpl implements ISurveyDeliveryService {
     @Value("${survey.link.sign-secret:survey-link-secret}")
     private String signSecret = "survey-link-secret";
 
+    /**
+     * 分页查询投放任务列表（排除已删除）
+     */
     @Override
     public Page<SurveyDeliveryDto> page(SurveyDeliveryDto query, PageQuery pageQuery) {
         QueryWrapper<SurveyDelivery> wrapper = new QueryWrapper<>();
@@ -87,11 +90,17 @@ public class SurveyDeliveryServiceImpl implements ISurveyDeliveryService {
         return result;
     }
 
+    /**
+     * 查询投放任务详情
+     */
     @Override
     public SurveyDeliveryDto detail(Long id) {
         return MapstructUtils.convert(requireDelivery(id), SurveyDeliveryDto.class);
     }
 
+    /**
+     * 新建投放任务（校验问卷与生效版本、配置合法性）
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Long create(SurveyDeliveryDto dto) {
@@ -148,6 +157,9 @@ public class SurveyDeliveryServiceImpl implements ISurveyDeliveryService {
         return entity.getId();
     }
 
+    /**
+     * 修改投放任务
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void update(SurveyDeliveryDto dto) {
@@ -166,6 +178,9 @@ public class SurveyDeliveryServiceImpl implements ISurveyDeliveryService {
         deliveryMapper.updateById(entity);
     }
 
+    /**
+     * 逻辑删除投放任务
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void remove(List<Long> ids) {
@@ -184,6 +199,7 @@ public class SurveyDeliveryServiceImpl implements ISurveyDeliveryService {
         }
     }
 
+    /** 立即投放 */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void start(Long id) {
@@ -210,6 +226,7 @@ public class SurveyDeliveryServiceImpl implements ISurveyDeliveryService {
         deliveryMapper.updateById(delivery);
     }
 
+    /** 停止投放 */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void stop(Long id) {
@@ -223,6 +240,7 @@ public class SurveyDeliveryServiceImpl implements ISurveyDeliveryService {
         deliveryMapper.updateById(delivery);
     }
 
+    /** 恢复投放（窗口内） */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void resume(Long id) {
@@ -240,6 +258,7 @@ public class SurveyDeliveryServiceImpl implements ISurveyDeliveryService {
         deliveryMapper.updateById(delivery);
     }
 
+    /** 手动下发（记录触达日志） */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void trigger(Long id, DeliveryTriggerDto dto) {
@@ -280,6 +299,7 @@ public class SurveyDeliveryServiceImpl implements ISurveyDeliveryService {
         deliveryMapper.updateById(delivery);
     }
 
+    /** 生成/刷新链接与二维码源 */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public LinkResultDto createLink(Long id, LinkCreateDto dto) {
@@ -308,6 +328,7 @@ public class SurveyDeliveryServiceImpl implements ISurveyDeliveryService {
         return toLinkResult(link);
     }
 
+    /** 二维码 PNG 字节 */
     @Override
     public byte[] qrcode(Long id) {
         SurveyLink link = linkMapper.selectOne(Wrappers.<SurveyLink>lambdaQuery()
@@ -337,6 +358,7 @@ public class SurveyDeliveryServiceImpl implements ISurveyDeliveryService {
         }
     }
 
+    /** 嵌入代码片段 */
     @Override
     public String embedCode(Long id, String form, Integer height) {
         SurveyDelivery delivery = requireDelivery(id);
@@ -353,6 +375,7 @@ public class SurveyDeliveryServiceImpl implements ISurveyDeliveryService {
         };
     }
 
+    /** 触达日志分页 */
     @Override
     public Page<SurveyDeliveryLogDto> logPage(DeliveryLogQueryDto query, PageQuery pageQuery) {
         QueryWrapper<SurveyDeliveryLog> wrapper = new QueryWrapper<>();
@@ -373,6 +396,7 @@ public class SurveyDeliveryServiceImpl implements ISurveyDeliveryService {
         return result;
     }
 
+    /** 渠道承载分页 */
     @Override
     public Page<SurveyChannelBindDto> channelPage(SurveyChannelBindDto query, PageQuery pageQuery) {
         QueryWrapper<SurveyChannelBind> wrapper = new QueryWrapper<>();
@@ -392,6 +416,7 @@ public class SurveyDeliveryServiceImpl implements ISurveyDeliveryService {
         return result;
     }
 
+    /** 答卷提交后回写投放计数（达标自动停止）；返回本次是否刚好达到样本目标 */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public boolean recordAnswer(Long deliveryId, boolean valid) {
@@ -423,6 +448,7 @@ public class SurveyDeliveryServiceImpl implements ISurveyDeliveryService {
         return reached;
     }
 
+    /** 创建复测投放（工单复测用） */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Long createRecheck(Long sourceTicketId, Long surveyId, Long versionId, String taskName) {
@@ -438,6 +464,7 @@ public class SurveyDeliveryServiceImpl implements ISurveyDeliveryService {
         return create(dto);
     }
 
+    /** 记录一次批量触达（短信/待办下发，返回批次号） */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public String sendBatch(Long deliveryId, String action, String channelCode, Integer targetCount, String contentSummary) {
@@ -470,6 +497,9 @@ public class SurveyDeliveryServiceImpl implements ISurveyDeliveryService {
         return batchNo;
     }
 
+    /**
+     * 获取投放任务实体，不存在或已删除时抛出异常
+     */
     private SurveyDelivery requireDelivery(Long id) {
         SurveyDelivery delivery = id == null ? null : deliveryMapper.selectById(id);
         if (delivery == null || Integer.valueOf(9).equals(delivery.getStatus())) {
@@ -478,6 +508,9 @@ public class SurveyDeliveryServiceImpl implements ISurveyDeliveryService {
         return delivery;
     }
 
+    /**
+     * 将投放链接实体组装为链接结果 VO
+     */
     private LinkResultDto toLinkResult(SurveyLink link) {
         LinkResultDto dto = new LinkResultDto();
         dto.setId(link.getId());
@@ -493,6 +526,9 @@ public class SurveyDeliveryServiceImpl implements ISurveyDeliveryService {
         return dto;
     }
 
+    /**
+     * 生成投放链接编号（入口码）
+     */
     private String generateLinkNo() {
         String date = new SimpleDateFormat("yyyyMMdd").format(new Date());
         for (int i = 0; i < 5; i++) {
@@ -505,6 +541,9 @@ public class SurveyDeliveryServiceImpl implements ISurveyDeliveryService {
         return "OP-" + date + "-" + RandomUtil.randomNumbers(8);
     }
 
+    /**
+     * 拆分渠道编码字符串为列表
+     */
     private List<String> splitChannels(String channels) {
         List<String> list = new ArrayList<>();
         if (StringUtils.isNotBlank(channels)) {
@@ -517,11 +556,17 @@ public class SurveyDeliveryServiceImpl implements ISurveyDeliveryService {
         return list;
     }
 
+    /**
+     * 取渠道编码列表中的第一个渠道
+     */
     private String firstChannel(String channels) {
         List<String> list = splitChannels(channels);
         return list.isEmpty() ? null : list.get(0);
     }
 
+    /**
+     * 计算 HMAC 签名
+     */
     private String hmac(String data) {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");

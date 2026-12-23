@@ -23,17 +23,41 @@ public class SurveyTemplateVersionCreateVo implements Serializable {
      */
     private Long sourceVersionId;
 
+    /**
+     * 版本备注名
+     */
     @Size(max = 100, message = "版本备注名长度不能超过{max}个字符")
     private String versionName;
 
+    /**
+     * 模板标题快照
+     */
     @Size(max = 200, message = "模板标题长度不能超过{max}个字符")
     private String title;
 
+    /**
+     * 默认匿名设置：1匿名 0实名（选用模板时作为问卷默认值）
+     */
     private Integer anonymous;
+    /**
+     * 默认一人一次设置：1是 0否
+     */
     private Integer oneResponse;
+    /**
+     * 默认限制范围：1整问卷 2按版本 3按就诊批次 4按调查批次
+     */
     private Integer limitScope;
+    /**
+     * 1单次提交 2可覆盖(默认作答设置)
+     */
     private Integer answerMode;
+    /**
+     * 0无 1门诊号 2住院号 3工号 4自定义
+     */
     private Integer bizKeyType;
+    /**
+     * 布局JSON（画布，前端资产，后端透明存储）
+     */
     private String layoutJson;
 
     /**

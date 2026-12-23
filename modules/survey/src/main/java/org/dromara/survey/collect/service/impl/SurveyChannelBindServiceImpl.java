@@ -13,6 +13,9 @@ import org.springframework.stereotype.Service;
 @Service
 public class SurveyChannelBindServiceImpl extends AbstractCrudService<SurveyChannelBindMapper, SurveyChannelBind, SurveyChannelBindDto> implements ISurveyChannelBindService {
 
+    /**
+     * 构造渠道绑定 CRUD 服务
+     */
     public SurveyChannelBindServiceImpl(SurveyChannelBindMapper mapper) {
         super(mapper, SurveyChannelBind.class, SurveyChannelBindDto.class);
     }

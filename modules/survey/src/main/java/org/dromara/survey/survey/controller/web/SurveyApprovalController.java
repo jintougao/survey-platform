@@ -37,6 +37,9 @@ public class SurveyApprovalController extends BaseController {
 
     private final ISurveyApprovalService approvalService;
 
+    /**
+     * 提交问卷版本审批
+     */
     @SaCheckPermission("survey:manage:edit")
     @Log(title = "问卷审批", businessType = BusinessType.UPDATE)
     @RepeatSubmit()
@@ -47,6 +50,9 @@ public class SurveyApprovalController extends BaseController {
         return R.ok(ApprovalConverter.toResultVo(approvalService.submit(versionId, note)));
     }
 
+    /**
+     * 审批通过当前审批任务
+     */
     @SaCheckPermission("survey:approval:approve")
     @Log(title = "问卷审批", businessType = BusinessType.UPDATE)
     @RepeatSubmit()
@@ -57,6 +63,9 @@ public class SurveyApprovalController extends BaseController {
         return R.ok();
     }
 
+    /**
+     * 审批驳回当前审批任务
+     */
     @SaCheckPermission("survey:approval:reject")
     @Log(title = "问卷审批", businessType = BusinessType.UPDATE)
     @RepeatSubmit()
@@ -67,6 +76,9 @@ public class SurveyApprovalController extends BaseController {
         return R.ok();
     }
 
+    /**
+     * 撤回审批单
+     */
     @SaCheckPermission("survey:manage:edit")
     @Log(title = "问卷审批", businessType = BusinessType.UPDATE)
     @RepeatSubmit()
@@ -76,12 +88,18 @@ public class SurveyApprovalController extends BaseController {
         return R.ok();
     }
 
+    /**
+     * 查询指定版本的全部审批记录
+     */
     @SaCheckPermission("survey:approval:list")
     @GetMapping("/version/{versionId}")
     public R<List<ApprovalVo>> listByVersion(@NotNull(message = "版本ID不能为空") @PathVariable Long versionId) {
         return R.ok(ApprovalConverter.toVoList(approvalService.listByVersion(versionId)));
     }
 
+    /**
+     * 查询当前用户的待办审批任务
+     */
     @SaCheckPermission("survey:approval:list")
     @GetMapping("/task/my")
     public R<List<ApprovalTaskVo>> myPendingTasks() {

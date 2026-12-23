@@ -10,6 +10,9 @@ import java.util.Date;
  */
 public final class SurveyAuditHelper {
 
+    /**
+     * 私有构造，工具类禁止实例化
+     */
     private SurveyAuditHelper() {
     }
 

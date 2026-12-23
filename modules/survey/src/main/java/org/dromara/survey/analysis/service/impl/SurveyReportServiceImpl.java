@@ -31,12 +31,18 @@ public class SurveyReportServiceImpl extends AbstractCrudService<SurveyReportMap
     private final ISurveyStatService statService;
     private final ISurveyAnalysisService analysisService;
 
+    /**
+     * 构造智能报告 CRUD 服务
+     */
     public SurveyReportServiceImpl(SurveyReportMapper mapper, ISurveyStatService statService, ISurveyAnalysisService analysisService) {
         super(mapper, SurveyReport.class, SurveyReportDto.class);
         this.statService = statService;
         this.analysisService = analysisService;
     }
 
+    /**
+     * 生成智能报告（按范围与期间汇总指标与结论）
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Long generate(SurveyReportDto dto) {
@@ -69,6 +75,9 @@ public class SurveyReportServiceImpl extends AbstractCrudService<SurveyReportMap
         return entity.getId();
     }
 
+    /**
+     * 手工更新报告内容并标记为已编辑
+     */
     @Override
     public void updateContent(Long id, String content) {
         SurveyReport entity = baseMapper.selectById(id);
@@ -82,6 +91,7 @@ public class SurveyReportServiceImpl extends AbstractCrudService<SurveyReportMap
         baseMapper.updateById(entity);
     }
 
+    /** 导出（生成打印就绪 HTML，可另存为 PDF） */
     @Override
     public Map<String, Object> export(Long id) {
         SurveyReport entity = baseMapper.selectById(id);
@@ -99,6 +109,9 @@ public class SurveyReportServiceImpl extends AbstractCrudService<SurveyReportMap
         return result;
     }
 
+    /**
+     * 按报告范围汇总统计与多维分析结果生成正文
+     */
     private String buildContent(SurveyReportDto dto) {
         StringBuilder sb = new StringBuilder();
         sb.append("## 报告范围\n");
@@ -127,6 +140,9 @@ public class SurveyReportServiceImpl extends AbstractCrudService<SurveyReportMap
         return sb.toString();
     }
 
+    /**
+     * 转义 HTML 特殊字符
+     */
     private String safe(String value) {
         return value == null ? "" : value.replace("<", "&lt;").replace(">", "&gt;");
     }

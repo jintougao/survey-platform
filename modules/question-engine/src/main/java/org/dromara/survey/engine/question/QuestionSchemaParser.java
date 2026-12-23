@@ -21,6 +21,9 @@ public class QuestionSchemaParser {
     private final ObjectMapper objectMapper;
     private final Map<String, JsonNode> cache = new ConcurrentHashMap<>();
 
+    /**
+     * 构造题型 schema 解析器
+     */
     public QuestionSchemaParser(ObjectMapper objectMapper) {
         this.objectMapper = objectMapper;
     }

@@ -13,9 +13,6 @@ import org.dromara.survey.survey.domain.SurveyTemplate;
 import org.dromara.survey.survey.domain.SurveyTemplateVersion;
 import org.dromara.survey.survey.domain.SurveyTemplateVersionQuestion;
 import org.dromara.survey.survey.domain.Question;
-import org.dromara.survey.survey.domain.SurveyVersion;
-import org.dromara.survey.survey.domain.SurveyVersionQuestion;
-import org.dromara.survey.survey.domain.enums.QuestionEnableEnum;
 import org.dromara.survey.support.utils.SurveyAuditHelper;
 import org.dromara.survey.survey.domain.SurveyInfo;
 import org.dromara.survey.survey.mapper.QuestionMapper;
@@ -23,10 +20,6 @@ import org.dromara.survey.survey.mapper.SurveyInfoMapper;
 import org.dromara.survey.survey.mapper.SurveyTemplateMapper;
 import org.dromara.survey.survey.mapper.SurveyTemplateVersionMapper;
 import org.dromara.survey.survey.mapper.SurveyTemplateVersionQuestionMapper;
-import org.dromara.survey.survey.mapper.SurveyVersionMapper;
-import org.dromara.survey.survey.mapper.SurveyVersionQuestionMapper;
-import org.dromara.survey.survey.support.QuestionCowSupport;
-import org.dromara.survey.survey.support.TranslationCompletenessChecker;
 import org.dromara.survey.survey.service.ISurveyService;
 import org.dromara.survey.survey.service.ISurveyTemplateService;
 import org.dromara.survey.survey.domain.dto.FromTemplateDto;
@@ -57,14 +50,13 @@ public class SurveyTemplateServiceImpl implements ISurveyTemplateService {
     private final SurveyTemplateMapper templateMapper;
     private final SurveyTemplateVersionMapper templateVersionMapper;
     private final SurveyTemplateVersionQuestionMapper templateQuestionMapper;
-    private final SurveyVersionQuestionMapper versionQuestionMapper;
     private final SurveyInfoMapper surveyInfoMapper;
-    private final SurveyVersionMapper surveyVersionMapper;
     private final QuestionMapper questionMapper;
     private final ISurveyService surveyService;
-    private final QuestionCowSupport cowSupport;
-    private final TranslationCompletenessChecker completenessChecker;
 
+    /**
+     * 分页查询模板列表（排除已删除，支持名称、分类、状态与公开状态筛选）
+     */
     @Override
     public Page<SurveyTemplateDto> page(SurveyTemplateDto query, PageQuery pageQuery) {
         QueryWrapper<SurveyTemplate> wrapper = new QueryWrapper<>();
@@ -86,12 +78,18 @@ public class SurveyTemplateServiceImpl implements ISurveyTemplateService {
         return result;
     }
 
+    /**
+     * 查询模板详情
+     */
     @Override
     public SurveyTemplateDto get(Long id) {
         SurveyTemplate entity = requireTemplate(id);
         return MapstructUtils.convert(entity, SurveyTemplateDto.class);
     }
 
+    /**
+     * 新建模板并初始化 V1 草稿版本
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Long save(SurveyTemplateDto dto) {
@@ -100,24 +98,24 @@ public class SurveyTemplateServiceImpl implements ISurveyTemplateService {
         }
         Date now = new Date();
         Long userId = LoginHelper.getUserId();
-        SurveyTemplate template = MapstructUtils.convert(dto, SurveyTemplate.class);
-        template.setId(null);
-        template.setStatus(0);
-        template.setQuestionCount(0);
-        template.setLatestVersionNo(1);
-        if (template.getIsPublic() == null) {
-            template.setIsPublic(0);
+        SurveyTemplate templateDto = MapstructUtils.convert(dto, SurveyTemplate.class);
+        templateDto.setId(null);
+        templateDto.setStatus(0);
+        templateDto.setQuestionCount(0);
+        templateDto.setLatestVersionNo(1);
+        if (templateDto.getIsPublic() == null) {
+            templateDto.setIsPublic(0);
         }
-        template.setCreator(userId);
-        template.setUpdater(userId);
-        template.setCreateTime(now);
-        template.setUpdateTime(now);
-        templateMapper.insert(template);
+        templateDto.setCreator(userId);
+        templateDto.setUpdater(userId);
+        templateDto.setCreateTime(now);
+        templateDto.setUpdateTime(now);
+        templateMapper.insert(templateDto);
 
         SurveyTemplateVersion version = new SurveyTemplateVersion();
-        version.setTemplateId(template.getId());
+        version.setTemplateId(templateDto.getId());
         version.setVersionNo(1);
-        version.setTitle(template.getName());
+        version.setTitle(templateDto.getName());
         version.setAnonymous(0);
         version.setOneResponse(1);
         version.setLimitScope(1);
@@ -129,9 +127,12 @@ public class SurveyTemplateServiceImpl implements ISurveyTemplateService {
         version.setCreateTime(now);
         version.setUpdateTime(now);
         templateVersionMapper.insert(version);
-        return template.getId();
+        return templateDto.getId();
     }
 
+    /**
+     * 修改模板基础信息（仅更新基础字段，忽略状态类字段）
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void update(SurveyTemplateDto dto) {
@@ -158,6 +159,9 @@ public class SurveyTemplateServiceImpl implements ISurveyTemplateService {
         templateMapper.updateById(entity);
     }
 
+    /**
+     * 逻辑删除模板，已被问卷引用时拒绝
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void remove(List<Long> ids) {
@@ -178,6 +182,9 @@ public class SurveyTemplateServiceImpl implements ISurveyTemplateService {
         }
     }
 
+    /**
+     * 启用模板（要求已启用模板版本）
+     */
     @Override
     public void enable(Long id) {
         SurveyTemplate template = requireTemplate(id);
@@ -190,6 +197,9 @@ public class SurveyTemplateServiceImpl implements ISurveyTemplateService {
         templateMapper.updateById(template);
     }
 
+    /**
+     * 停用模板
+     */
     @Override
     public void disable(Long id) {
         SurveyTemplate template = requireTemplate(id);
@@ -199,6 +209,9 @@ public class SurveyTemplateServiceImpl implements ISurveyTemplateService {
         templateMapper.updateById(template);
     }
 
+    /**
+     * 查询模板版本列表（按版本号倒序）
+     */
     @Override
     public List<SurveyTemplateVersionDto> listVersions(Long templateId) {
         List<SurveyTemplateVersionDto> result = new ArrayList<>();
@@ -212,6 +225,9 @@ public class SurveyTemplateServiceImpl implements ISurveyTemplateService {
         return result;
     }
 
+    /**
+     * 模板版本详情（版本设置/布局）
+     */
     @Override
     public SurveyTemplateVersionDto getVersion(Long versionId) {
         SurveyTemplateVersion version = versionId == null ? null : templateVersionMapper.selectById(versionId);
@@ -221,20 +237,50 @@ public class SurveyTemplateServiceImpl implements ISurveyTemplateService {
         return MapstructUtils.convert(version, SurveyTemplateVersionDto.class);
     }
 
+    /**
+     * 查询模板版本题目列表并拼装题目库内容
+     */
     @Override
     public List<SurveyTemplateVersionQuestionDto> listTemplateQuestions(Long versionId) {
-        List<SurveyTemplateVersionQuestionDto> result = new ArrayList<>();
-        for (SurveyTemplateVersionQuestion entity : templateQuestionMapper.selectList(
+        List<SurveyTemplateVersionQuestion> entities = templateQuestionMapper.selectList(
             Wrappers.<SurveyTemplateVersionQuestion>lambdaQuery()
                 .eq(SurveyTemplateVersionQuestion::getVersionId, versionId)
                 .eq(SurveyTemplateVersionQuestion::getEnable, 0)
                 .orderByAsc(SurveyTemplateVersionQuestion::getSortOrder)
-                .orderByAsc(SurveyTemplateVersionQuestion::getQuestionNo))) {
-            result.add(MapstructUtils.convert(entity, SurveyTemplateVersionQuestionDto.class));
+                .orderByAsc(SurveyTemplateVersionQuestion::getQuestionNo));
+        if (entities.isEmpty()) {
+            return new ArrayList<>();
+        }
+        Set<Long> questionIds = new HashSet<>();
+        entities.forEach(e -> questionIds.add(e.getQuestionId()));
+        Map<Long, Question> questionMap = new HashMap<>();
+        questionMapper.selectBatchIds(questionIds).forEach(q -> questionMap.put(q.getId(), q));
+
+        List<SurveyTemplateVersionQuestionDto> result = new ArrayList<>(entities.size());
+        for (SurveyTemplateVersionQuestion entity : entities) {
+            SurveyTemplateVersionQuestionDto dto = MapstructUtils.convert(entity, SurveyTemplateVersionQuestionDto.class);
+            Question question = questionMap.get(entity.getQuestionId());
+            if (question != null) {
+                dto.setQuestionType(question.getQuestionType());
+                dto.setRatingMode(question.getRatingMode());
+                dto.setLang(question.getLang());
+                dto.setQuestionTitle(question.getQuestionTitle());
+                dto.setQuestionText(question.getQuestionText());
+                dto.setFillHint(question.getFillHint());
+                dto.setOptions(question.getOptions());
+                dto.setOptionsSchema(question.getOptionsSchema());
+                dto.setTextMaxLength(question.getTextMaxLength());
+                dto.setMinValue(question.getMinValue());
+                dto.setMaxValue(question.getMaxValue());
+            }
+            result.add(dto);
         }
         return result;
     }
 
+    /**
+     * 启用模板版本并切换模板生效版本指针
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void enableVersion(Long versionId) {
@@ -269,6 +315,13 @@ public class SurveyTemplateServiceImpl implements ISurveyTemplateService {
         templateMapper.updateById(template);
     }
 
+    /**
+     * 另存为新模板版本（复制指定来源版本的关系行、共享题目库内容；可切换启用指针）
+     *
+     * @param templateId 模板ID
+     * @param dto        新版本参数
+     * @return 新模板版本ID
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Long createVersion(Long templateId, SurveyTemplateVersionCreateDto dto) {
@@ -355,6 +408,9 @@ public class SurveyTemplateServiceImpl implements ISurveyTemplateService {
         return version.getId();
     }
 
+    /**
+     * 引用模板创建问卷（复制模板题目关系行到问卷版本）
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public SurveyCreateResultDto fromTemplate(FromTemplateDto dto) {
@@ -393,75 +449,14 @@ public class SurveyTemplateServiceImpl implements ISurveyTemplateService {
         saveDto.setAnswerMode(dto.getAnswerMode() != null ? dto.getAnswerMode() : version.getAnswerMode());
         saveDto.setBizKeyType(dto.getBizKeyType() != null ? dto.getBizKeyType() : version.getBizKeyType());
         saveDto.setDescription(template.getDescription());
-        SurveyCreateResultDto result = surveyService.create(saveDto);
-
-        // 记录来源模板（只读冗余，不参与业务逻辑）
-        SurveyInfo surveyPatch = new SurveyInfo();
-        surveyPatch.setId(result.getSurveyId());
-        surveyPatch.setSourceTemplateId(template.getId());
-        surveyPatch.setSourceTemplateVersionNo(version.getVersionNo());
-        SurveyAuditHelper.fillUpdate(surveyPatch);
-        surveyInfoMapper.updateById(surveyPatch);
-
-        List<SurveyTemplateVersionQuestion> templateQuestions = templateQuestionMapper.selectList(
-            Wrappers.<SurveyTemplateVersionQuestion>lambdaQuery()
-                .eq(SurveyTemplateVersionQuestion::getVersionId, version.getId())
-                .eq(SurveyTemplateVersionQuestion::getEnable, 0)
-                .orderByAsc(SurveyTemplateVersionQuestion::getSortOrder));
-        // 校验模板引用的题目库行仍存在且启用/可见
-        if (!templateQuestions.isEmpty()) {
-            Set<Long> questionIds = new HashSet<>();
-            templateQuestions.forEach(tq -> questionIds.add(tq.getQuestionId()));
-            Map<Long, Question> questionMap = new HashMap<>();
-            questionMapper.selectBatchIds(questionIds).forEach(q -> questionMap.put(q.getId(), q));
-            for (SurveyTemplateVersionQuestion tq : templateQuestions) {
-                Question q = questionMap.get(tq.getQuestionId());
-                if (q == null || !QuestionEnableEnum.ENABLED.getCode().equals(q.getEnable())) {
-                    throw new ServiceException("模板题目不存在或已停用: 第" + tq.getQuestionNo() + "题");
-                }
-                cowSupport.checkVisible(q);
-            }
-        }
-        Date now = new Date();
-        int no = 1;
-        int enabledCount = 0;
-        for (SurveyTemplateVersionQuestion tq : templateQuestions) {
-            SurveyVersionQuestion relation = new SurveyVersionQuestion();
-            relation.setSurveyId(result.getSurveyId());
-            relation.setVersionId(result.getVersionId());
-            relation.setVersionNo(result.getVersionNo());
-            relation.setQuestionId(tq.getQuestionId());
-            relation.setQuestionNo(tq.getQuestionNo() != null ? tq.getQuestionNo() : no);
-            relation.setQuestionCode(tq.getQuestionCode());
-            relation.setRequired(tq.getRequired());
-            relation.setRuleJson(tq.getRuleJson());
-            relation.setLogicFlag(tq.getLogicFlag());
-            relation.setReminderText(tq.getReminderText());
-            relation.setRelatedDepts(tq.getRelatedDepts());
-            relation.setDeptId(tq.getDeptId());
-            relation.setDeptName(tq.getDeptName());
-            relation.setSortOrder(tq.getSortOrder());
-            relation.setEnable(0);
-            relation.setCreator(userId);
-            relation.setUpdater(userId);
-            relation.setCreateTime(now);
-            relation.setUpdateTime(now);
-            versionQuestionMapper.insert(relation);
-            enabledCount++;
-            no++;
-        }
-        // 新版本补齐 layoutJson 与题目数（模板 V1 默认设置由 SurveyService.create 写入）
-        SurveyVersion versionPatch = new SurveyVersion();
-        versionPatch.setId(result.getVersionId());
-        versionPatch.setLayoutJson(version.getLayoutJson());
-        versionPatch.setQuestionCount(enabledCount);
-        SurveyAuditHelper.fillUpdate(versionPatch);
-        surveyVersionMapper.updateById(versionPatch);
-        // §5.2.1 / §5.12 译文完整性门禁：校验新版本语言（defaultLang）下全部题目译文
-        completenessChecker.validate(result.getVersionId(), Set.of(saveDto.getDefaultLang() == null ? 0 : saveDto.getDefaultLang()));
-        return result;
+        saveDto.setTemplateVersionId(dto.getTemplateVersionId());
+        // 模板校验、快照题目复制、来源记录、layoutJson 与译文完整性校验统一由 SurveyService.create 完成
+        return surveyService.create(saveDto);
     }
 
+    /**
+     * 获取模板实体，不存在或已删除时抛出异常
+     */
     private SurveyTemplate requireTemplate(Long id) {
         SurveyTemplate template = id == null ? null : templateMapper.selectById(id);
         if (template == null || Integer.valueOf(9).equals(template.getStatus())) {

@@ -40,20 +40,32 @@ public class MatrixHandler implements QuestionHandler {
     private record MatrixSchema(String mode, List<Axis> rows, List<Axis> cols) {
     }
 
+    /**
+     * 构造矩阵题处理器
+     */
     public MatrixHandler(QuestionSchemaParser parser) {
         this.parser = parser;
     }
 
+    /**
+     * 题型枚举值
+     */
     @Override
     public int type() {
         return 7;
     }
 
+    /**
+     * 题型元信息
+     */
     @Override
     public QuestionMeta meta() {
         return new QuestionMeta(7, "MATRIX", "矩阵", AnswerKind.JSON, true);
     }
 
+    /**
+     * 保存题目时的定义校验
+     */
     @Override
     public void validateDefinition(QuestionPayload payload) {
         if (!QuestionSupport.isBlank(payload.options())) {
@@ -62,6 +74,9 @@ public class MatrixHandler implements QuestionHandler {
         schema(payload);
     }
 
+    /**
+     * 提交答卷时的答案校验
+     */
     @Override
     public void validateAnswer(QuestionPayload payload, AnswerValue answer) {
         MatrixSchema schema = schema(payload);
@@ -108,6 +123,9 @@ public class MatrixHandler implements QuestionHandler {
         }
     }
 
+    /**
+     * 统计
+     */
     @Override
     public QuestionStatVo stat(QuestionPayload payload, List<AnswerValue> answers) {
         MatrixSchema schema = schema(payload);
@@ -190,6 +208,9 @@ public class MatrixHandler implements QuestionHandler {
         return vo;
     }
 
+    /**
+     * 回显
+     */
     @Override
     public AnswerRenderVo render(QuestionPayload payload, AnswerValue answer, RenderContext ctx) {
         MatrixSchema schema = schema(payload);
@@ -227,6 +248,9 @@ public class MatrixHandler implements QuestionHandler {
         return vo;
     }
 
+    /**
+     * 解析并校验矩阵题 schema
+     */
     private MatrixSchema schema(QuestionPayload payload) {
         JsonNode schema = parser.parse(payload.optionsSchema());
         if (!schema.isObject()) {
@@ -247,6 +271,9 @@ public class MatrixHandler implements QuestionHandler {
         return new MatrixSchema(mode, rows, cols);
     }
 
+    /**
+     * 解析矩阵行轴或列轴定义
+     */
     private List<Axis> axes(JsonNode node, String name) {
         if (node == null || !node.isArray() || node.isEmpty()) {
             throw new ServiceException("矩阵题必须配置" + name);
@@ -283,6 +310,9 @@ public class MatrixHandler implements QuestionHandler {
         return list;
     }
 
+    /**
+     * 将矩阵轴按 key 建立索引
+     */
     private Map<String, Axis> index(List<Axis> axes) {
         Map<String, Axis> map = new LinkedHashMap<>();
         for (Axis axis : axes) {

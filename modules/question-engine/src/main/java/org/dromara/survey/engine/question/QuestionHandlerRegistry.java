@@ -18,6 +18,9 @@ public class QuestionHandlerRegistry {
 
     private final Map<Integer, QuestionHandler> handlers;
 
+    /**
+     * 构造题型处理器注册表并校验题型不重复注册
+     */
     public QuestionHandlerRegistry(List<QuestionHandler> handlerList) {
         Map<Integer, QuestionHandler> index = new LinkedHashMap<>();
         if (handlerList != null) {
@@ -43,6 +46,9 @@ public class QuestionHandlerRegistry {
         return handler;
     }
 
+    /**
+     * 获取全部题型处理器
+     */
     public Collection<QuestionHandler> all() {
         return handlers.values();
     }

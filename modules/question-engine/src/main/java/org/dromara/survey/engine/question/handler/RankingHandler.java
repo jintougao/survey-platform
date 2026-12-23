@@ -37,20 +37,32 @@ public class RankingHandler implements QuestionHandler {
     private record RankingSchema(boolean allowPartial, int minRanked) {
     }
 
+    /**
+     * 构造排序题处理器
+     */
     public RankingHandler(QuestionSchemaParser parser) {
         this.parser = parser;
     }
 
+    /**
+     * 题型枚举值
+     */
     @Override
     public int type() {
         return 9;
     }
 
+    /**
+     * 题型元信息
+     */
     @Override
     public QuestionMeta meta() {
         return new QuestionMeta(9, "RANKING", "排序", AnswerKind.JSON, true);
     }
 
+    /**
+     * 保存题目时的定义校验
+     */
     @Override
     public void validateDefinition(QuestionPayload payload) {
         if (payload.textMaxLength() != null) {
@@ -63,6 +75,9 @@ public class RankingHandler implements QuestionHandler {
         schema(payload, options.size());
     }
 
+    /**
+     * 提交答卷时的答案校验
+     */
     @Override
     public void validateAnswer(QuestionPayload payload, AnswerValue answer) {
         List<OptionItem> options = QuestionSupport.parseOptions(payload.options(), false, false);
@@ -93,6 +108,9 @@ public class RankingHandler implements QuestionHandler {
         }
     }
 
+    /**
+     * 统计
+     */
     @Override
     public QuestionStatVo stat(QuestionPayload payload, List<AnswerValue> answers) {
         List<OptionItem> options = QuestionSupport.parseOptions(payload.options(), false, false);
@@ -143,6 +161,9 @@ public class RankingHandler implements QuestionHandler {
         return vo;
     }
 
+    /**
+     * 回显
+     */
     @Override
     public AnswerRenderVo render(QuestionPayload payload, AnswerValue answer, RenderContext ctx) {
         Map<String, OptionItem> optionMap = QuestionSupport.indexByKey(QuestionSupport.parseOptions(payload.options(), false, false));
@@ -164,6 +185,9 @@ public class RankingHandler implements QuestionHandler {
         return vo;
     }
 
+    /**
+     * 提取排序作答的顺序列表
+     */
     private List<String> orderOf(AnswerValue answer) {
         List<String> order = new ArrayList<>();
         if (answer == null) {
@@ -185,6 +209,9 @@ public class RankingHandler implements QuestionHandler {
         return order;
     }
 
+    /**
+     * 解析并校验排序题 schema
+     */
     private RankingSchema schema(QuestionPayload payload, int optionCount) {
         JsonNode schema = parser.parse(payload.optionsSchema());
         boolean allowPartial = false;

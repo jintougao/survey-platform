@@ -40,6 +40,9 @@ public class SurveyObjectController extends BaseController {
 
     private final IObjectService objectService;
 
+    /**
+     * 分页查询患者档案列表
+     */
     @SaCheckPermission("survey:object:patient:list")
     @GetMapping("/patient/page")
     public TableDataInfo<SurveyPatientVo> patientPage(SurveyPatientVo reqVo, PageQuery pageQuery) {
@@ -47,18 +50,27 @@ public class SurveyObjectController extends BaseController {
         return TableDataInfo.build(page.convert(dto -> VoConverter.toVo(dto, SurveyPatientVo.class)));
     }
 
+    /**
+     * 查询患者档案详情
+     */
     @SaCheckPermission("survey:object:patient:list")
     @GetMapping("/patient/{id}")
     public R<SurveyPatientVo> patientDetail(@PathVariable Long id) {
         return R.ok(VoConverter.toVo(objectService.patientGet(id), SurveyPatientVo.class));
     }
 
+    /**
+     * 查询患者的历史答卷列表
+     */
     @SaCheckPermission("survey:object:patient:list")
     @GetMapping("/patient/{id}/answers")
     public R<List<AnswerVo>> patientAnswers(@PathVariable Long id) {
         return R.ok(AnswerConverter.toAnswerVoList(objectService.patientAnswers(id)));
     }
 
+    /**
+     * 分页查询员工档案列表
+     */
     @SaCheckPermission("survey:object:employee:list")
     @GetMapping("/employee/page")
     public TableDataInfo<SurveyEmployeeVo> employeePage(SurveyEmployeeVo reqVo, PageQuery pageQuery) {
@@ -66,12 +78,18 @@ public class SurveyObjectController extends BaseController {
         return TableDataInfo.build(page.convert(dto -> VoConverter.toVo(dto, SurveyEmployeeVo.class)));
     }
 
+    /**
+     * 查询员工的历史答卷列表
+     */
     @SaCheckPermission("survey:object:employee:list")
     @GetMapping("/employee/{id}/answers")
     public R<List<AnswerVo>> employeeAnswers(@PathVariable Long id) {
         return R.ok(AnswerConverter.toAnswerVoList(objectService.employeeAnswers(id)));
     }
 
+    /**
+     * 批量导入员工档案
+     */
     @SaCheckPermission("survey:object:employee:import")
     @Log(title = "员工档案", businessType = BusinessType.IMPORT)
     @PostMapping("/employee/import")

@@ -9,6 +9,9 @@ import org.springframework.stereotype.Component;
 @Component
 public class MultiChoiceHandler extends AbstractChoiceHandler {
 
+    /**
+     * 构造多选题处理器
+     */
     public MultiChoiceHandler(QuestionSchemaParser parser) {
         super(1, "MULTI_CHOICE", "多选", true, parser);
     }

@@ -9,6 +9,9 @@ import org.springframework.stereotype.Component;
 @Component
 public class SingleChoiceHandler extends AbstractChoiceHandler {
 
+    /**
+     * 构造单选题处理器
+     */
     public SingleChoiceHandler(QuestionSchemaParser parser) {
         super(0, "SINGLE_CHOICE", "单选", false, parser);
     }

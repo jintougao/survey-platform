@@ -10,9 +10,24 @@ import java.util.Date;
 public class LinkCreateVo implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
+    /**
+     * 链接类型：1移动端 2电脑端 3嵌入 4系统对接 5匿名签名短链
+     */
     private Integer linkType;
+    /**
+     * 投放渠道编码
+     */
     private String channelCode;
+    /**
+     * 链接过期时间
+     */
     private Date expireTime;
+    /**
+     * 访问控制 JSON（IP 白名单、口令等）
+     */
     private String accessControl;
+    /**
+     * 默认语言编码
+     */
     private Integer lang;
 }

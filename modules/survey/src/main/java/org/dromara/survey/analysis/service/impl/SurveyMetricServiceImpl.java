@@ -30,11 +30,17 @@ public class SurveyMetricServiceImpl extends AbstractCrudService<SurveyMetricMap
 
     private final SurveyAnswerMapper answerMapper;
 
+    /**
+     * 构造指标口径 CRUD 服务
+     */
     public SurveyMetricServiceImpl(SurveyMetricMapper mapper, SurveyAnswerMapper answerMapper) {
         super(mapper, SurveyMetric.class, SurveyMetricDto.class);
         this.answerMapper = answerMapper;
     }
 
+    /**
+     * 新增指标口径（校验编码唯一性）
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Long save(SurveyMetricDto dto) {
@@ -42,6 +48,9 @@ public class SurveyMetricServiceImpl extends AbstractCrudService<SurveyMetricMap
         return super.save(dto);
     }
 
+    /**
+     * 修改指标口径
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void update(SurveyMetricDto dto) {
@@ -49,6 +58,7 @@ public class SurveyMetricServiceImpl extends AbstractCrudService<SurveyMetricMap
         super.update(dto);
     }
 
+    /** 按口径即时重算当前值 */
     @Override
     public Map<String, Object> recalc(Long id) {
         SurveyMetric metric = baseMapper.selectById(id);
@@ -100,6 +110,9 @@ public class SurveyMetricServiceImpl extends AbstractCrudService<SurveyMetricMap
         return result;
     }
 
+    /**
+     * 校验指标口径入参（编码必填与唯一性）
+     */
     private void validate(SurveyMetricDto dto) {
         if (dto == null || StringUtils.isBlank(dto.getMetricCode())) {
             throw new ServiceException("指标编码不能为空");

@@ -19,5 +19,8 @@ public class SurveyTemplateVersionDetailVo extends SurveyTemplateVersionVo {
     @Serial
     private static final long serialVersionUID = 1L;
 
+    /**
+     * 模板版本题目列表
+     */
     private List<SurveyTemplateVersionQuestionVo> questions;
 }

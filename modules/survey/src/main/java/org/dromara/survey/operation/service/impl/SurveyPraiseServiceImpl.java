@@ -27,10 +27,16 @@ import java.util.regex.Pattern;
 public class SurveyPraiseServiceImpl extends AbstractCrudService<SurveyPraiseMapper, SurveyPraise, SurveyPraiseDto>
     implements ISurveyPraiseService {
 
+    /**
+     * 构造表扬记录 CRUD 服务
+     */
     public SurveyPraiseServiceImpl(SurveyPraiseMapper mapper) {
         super(mapper, SurveyPraise.class, SurveyPraiseDto.class);
     }
 
+    /**
+     * 查询表扬统计（本月数量、线上来源、科室与人员排行）
+     */
     @Override
     public PraiseStatsDto stats() {
         List<SurveyPraise> all = baseMapper.selectList(Wrappers.lambdaQuery());
@@ -68,6 +74,7 @@ public class SurveyPraiseServiceImpl extends AbstractCrudService<SurveyPraiseMap
         return dto;
     }
 
+    /** AI 识别预填（关键词/规则抽取，未接模型时返回示例预填） */
     @Override
     public PraiseExtractDto aiExtract(String content) {
         PraiseExtractDto dto = new PraiseExtractDto();
@@ -102,6 +109,9 @@ public class SurveyPraiseServiceImpl extends AbstractCrudService<SurveyPraiseMap
         return dto;
     }
 
+    /**
+     * 将计数映射转为 Top10 排行列表
+     */
     private List<Map<String, Object>> toRanking(Map<String, Long> counts, String keyName) {
         List<Map.Entry<String, Long>> entries = new ArrayList<>(counts.entrySet());
         entries.sort(Comparator.<Map.Entry<String, Long>>comparingLong(Map.Entry::getValue).reversed());

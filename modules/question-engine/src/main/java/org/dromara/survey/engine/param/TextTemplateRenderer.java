@@ -11,9 +11,15 @@ public final class TextTemplateRenderer {
 
     private static final Pattern PLACEHOLDER = Pattern.compile("\\$\\{param\\.([A-Za-z0-9_]+)}");
 
+    /**
+     * 私有构造，工具类禁止实例化
+     */
     private TextTemplateRenderer() {
     }
 
+    /**
+     * 渲染文本中的 ${param.xxx} 占位符
+     */
     public static String render(String text, ParamContext ctx) {
         if (text == null || text.indexOf("${param.") < 0) {
             return text;

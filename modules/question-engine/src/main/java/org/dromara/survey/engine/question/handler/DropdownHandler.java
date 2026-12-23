@@ -9,6 +9,9 @@ import org.springframework.stereotype.Component;
 @Component
 public class DropdownHandler extends AbstractChoiceHandler {
 
+    /**
+     * 构造下拉题处理器
+     */
     public DropdownHandler(QuestionSchemaParser parser) {
         super(4, "DROPDOWN", "下拉", false, parser);
     }

@@ -15,11 +15,32 @@ import org.dromara.survey.analysis.domain.dto.SurveyImportItemDto;
 public class SurveyImportItemVo implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
+    /**
+     * 主键ID
+     */
     private Long id;
+    /**
+     * 导入批次 id
+     */
     private Long batchId;
+    /**
+     * 题目序号
+     */
     private Integer questionNo;
+    /**
+     * 题目标题
+     */
     private String questionTitle;
+    /**
+     * 样本量
+     */
     private Integer sampleCount;
+    /**
+     * 满意率
+     */
     private BigDecimal satisfyRate;
+    /**
+     * 不满意率
+     */
     private BigDecimal dissatisfyRate;
 }

@@ -13,6 +13,9 @@ import org.springframework.stereotype.Service;
 @Service
 public class SurveyOpenCallLogServiceImpl extends AbstractCrudService<SurveyOpenCallLogMapper, SurveyOpenCallLog, SurveyOpenCallLogDto> implements ISurveyOpenCallLogService {
 
+    /**
+     * 构造开放接口调用日志 CRUD 服务
+     */
     public SurveyOpenCallLogServiceImpl(SurveyOpenCallLogMapper mapper) {
         super(mapper, SurveyOpenCallLog.class, SurveyOpenCallLogDto.class);
     }

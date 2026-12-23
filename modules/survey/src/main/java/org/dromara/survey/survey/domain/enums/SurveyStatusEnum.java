@@ -22,6 +22,9 @@ public enum SurveyStatusEnum {
     private final Integer code;
     private final String label;
 
+    /**
+     * 按编码获取问卷状态枚举
+     */
     public static SurveyStatusEnum of(Integer code) {
         return Arrays.stream(values())
             .filter(item -> item.code.equals(code))
@@ -29,6 +32,9 @@ public enum SurveyStatusEnum {
             .orElseThrow(() -> new ServiceException("非法的问卷状态: " + code));
     }
 
+    /**
+     * 按编码获取问卷状态中文文案
+     */
     public static String labelOf(Integer code) {
         return Arrays.stream(values())
             .filter(item -> item.code.equals(code))

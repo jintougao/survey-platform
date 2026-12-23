@@ -33,6 +33,9 @@ public abstract class AbstractChoiceHandler implements QuestionHandler {
     private final boolean multi;
     protected final QuestionSchemaParser parser;
 
+    /**
+     * 构造选择题处理器
+     */
     protected AbstractChoiceHandler(int type, String code, String label, boolean multi, QuestionSchemaParser parser) {
         this.type = type;
         this.code = code;
@@ -41,20 +44,32 @@ public abstract class AbstractChoiceHandler implements QuestionHandler {
         this.parser = parser;
     }
 
+    /**
+     * 题型枚举值
+     */
     @Override
     public int type() {
         return type;
     }
 
+    /**
+     * 题型元信息
+     */
     @Override
     public QuestionMeta meta() {
         return new QuestionMeta(type, code, label, AnswerKind.OPTIONS, true);
     }
 
+    /**
+     * 解析题目选项列表
+     */
     protected List<OptionItem> options(QuestionPayload payload) {
         return QuestionSupport.parseOptions(payload.options(), false, false);
     }
 
+    /**
+     * 保存题目时的定义校验
+     */
     @Override
     public void validateDefinition(QuestionPayload payload) {
         if (!QuestionSupport.isBlank(payload.optionsSchema())) {
@@ -72,6 +87,9 @@ public abstract class AbstractChoiceHandler implements QuestionHandler {
         }
     }
 
+    /**
+     * 提交答卷时的答案校验
+     */
     @Override
     public void validateAnswer(QuestionPayload payload, AnswerValue answer) {
         List<OptionItem> options = options(payload);
@@ -91,6 +109,9 @@ public abstract class AbstractChoiceHandler implements QuestionHandler {
         }
     }
 
+    /**
+     * 统计
+     */
     @Override
     public QuestionStatVo stat(QuestionPayload payload, List<AnswerValue> answers) {
         List<OptionItem> options = options(payload);
@@ -128,6 +149,9 @@ public abstract class AbstractChoiceHandler implements QuestionHandler {
         return vo;
     }
 
+    /**
+     * 回显
+     */
     @Override
     public AnswerRenderVo render(QuestionPayload payload, AnswerValue answer, RenderContext ctx) {
         Map<String, OptionItem> optionMap = QuestionSupport.indexByKey(options(payload));

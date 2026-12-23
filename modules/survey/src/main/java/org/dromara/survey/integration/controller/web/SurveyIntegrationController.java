@@ -42,12 +42,18 @@ public class SurveyIntegrationController extends BaseController {
 
     private final IIntegrationService integrationService;
 
+    /**
+     * 查询集成概览统计
+     */
     @SaCheckPermission("survey:integration:list")
     @GetMapping("/overview")
     public R<Map<String, Object>> overview() {
         return R.ok(integrationService.overview());
     }
 
+    /**
+     * 分页查询开放平台应用
+     */
     @SaCheckPermission("survey:integration:list")
     @GetMapping("/open-app/page")
     public TableDataInfo<SurveyOpenAppVo> appPage(SurveyOpenAppVo reqVo, PageQuery pageQuery) {
@@ -55,6 +61,9 @@ public class SurveyIntegrationController extends BaseController {
         return TableDataInfo.build(page.convert(dto -> VoConverter.toVo(dto, SurveyOpenAppVo.class)));
     }
 
+    /**
+     * 新建开放平台应用
+     */
     @SaCheckPermission("survey:integration:list")
     @Log(title = "开放平台应用", businessType = BusinessType.INSERT)
     @PostMapping("/open-app")
@@ -62,6 +71,9 @@ public class SurveyIntegrationController extends BaseController {
         return R.ok(integrationService.saveApp(VoConverter.toDto(reqVo, SurveyOpenAppDto.class)));
     }
 
+    /**
+     * 修改开放平台应用
+     */
     @SaCheckPermission("survey:integration:edit")
     @Log(title = "开放平台应用", businessType = BusinessType.UPDATE)
     @PutMapping("/open-app")
@@ -70,6 +82,9 @@ public class SurveyIntegrationController extends BaseController {
         return R.ok();
     }
 
+    /**
+     * 删除开放平台应用
+     */
     @SaCheckPermission("survey:integration:edit")
     @Log(title = "开放平台应用", businessType = BusinessType.DELETE)
     @DeleteMapping("/open-app/{ids}")
@@ -78,12 +93,18 @@ public class SurveyIntegrationController extends BaseController {
         return R.ok();
     }
 
+    /**
+     * 轮换应用密钥
+     */
     @SaCheckPermission("survey:integration:edit")
     @PostMapping("/open-app/{id}/rotate-secret")
     public R<String> rotateSecret(@PathVariable Long id) {
         return R.ok(integrationService.rotateSecret(id));
     }
 
+    /**
+     * 分页查询事件规则
+     */
     @SaCheckPermission("survey:integration:list")
     @GetMapping("/event-rule/page")
     public TableDataInfo<SurveyEventRuleVo> eventRulePage(SurveyEventRuleVo reqVo, PageQuery pageQuery) {
@@ -91,12 +112,18 @@ public class SurveyIntegrationController extends BaseController {
         return TableDataInfo.build(page.convert(dto -> VoConverter.toVo(dto, SurveyEventRuleVo.class)));
     }
 
+    /**
+     * 新建事件规则
+     */
     @SaCheckPermission("survey:integration:edit")
     @PostMapping("/event-rule")
     public R<Long> addEventRule(@RequestBody SurveyEventRuleVo reqVo) {
         return R.ok(integrationService.saveEventRule(VoConverter.toDto(reqVo, SurveyEventRuleDto.class)));
     }
 
+    /**
+     * 修改事件规则
+     */
     @SaCheckPermission("survey:integration:edit")
     @PutMapping("/event-rule")
     public R<Void> editEventRule(@RequestBody SurveyEventRuleVo reqVo) {
@@ -104,6 +131,9 @@ public class SurveyIntegrationController extends BaseController {
         return R.ok();
     }
 
+    /**
+     * 删除事件规则
+     */
     @SaCheckPermission("survey:integration:edit")
     @DeleteMapping("/event-rule/{ids}")
     public R<Void> removeEventRules(@PathVariable List<Long> ids) {
@@ -111,6 +141,9 @@ public class SurveyIntegrationController extends BaseController {
         return R.ok();
     }
 
+    /**
+     * 模拟触发事件规则
+     */
     @SaCheckPermission("survey:integration:test")
     @PostMapping("/event-rule/{id}/simulate")
     public R<Void> simulate(@PathVariable Long id) {
@@ -118,6 +151,9 @@ public class SurveyIntegrationController extends BaseController {
         return R.ok();
     }
 
+    /**
+     * 查询 Webhook 配置
+     */
     @SaCheckPermission("survey:integration:list")
     @GetMapping("/webhook")
     public R<SurveyWebhookConfigVo> getWebhook() {
@@ -125,12 +161,18 @@ public class SurveyIntegrationController extends BaseController {
         return R.ok(dto == null ? null : VoConverter.toVo(dto, SurveyWebhookConfigVo.class));
     }
 
+    /**
+     * 保存 Webhook 配置
+     */
     @SaCheckPermission("survey:integration:edit")
     @PutMapping("/webhook")
     public R<Long> saveWebhook(@RequestBody SurveyWebhookConfigVo reqVo) {
         return R.ok(integrationService.saveWebhook(VoConverter.toDto(reqVo, SurveyWebhookConfigDto.class)));
     }
 
+    /**
+     * 发送 Webhook 测试事件
+     */
     @SaCheckPermission("survey:integration:test")
     @PostMapping("/webhook/test")
     public R<Void> testWebhook() {
@@ -138,6 +180,9 @@ public class SurveyIntegrationController extends BaseController {
         return R.ok();
     }
 
+    /**
+     * 查询 AI 能力配置（占位，当前未启用）
+     */
     @SaCheckPermission("survey:integration:list")
     @GetMapping("/ai")
     public R<Map<String, Object>> getAi() {
@@ -149,12 +194,18 @@ public class SurveyIntegrationController extends BaseController {
         return R.ok(cfg);
     }
 
+    /**
+     * 保存 AI 能力配置（占位，暂不生效）
+     */
     @SaCheckPermission("survey:integration:edit")
     @PutMapping("/ai")
     public R<Void> saveAi(@RequestBody Map<String, Object> body) {
         return R.ok();
     }
 
+    /**
+     * 测试 AI 能力连通性（占位）
+     */
     @SaCheckPermission("survey:integration:test")
     @PostMapping("/ai/test")
     public R<Map<String, Object>> testAi() {

@@ -53,6 +53,13 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
     private final ISysDeptService deptService;
     private final QuestionDefinitionValidator questionDefinitionValidator;
 
+    /**
+     * 新增题目：新建题目库行（或引用已有启用题目）并插入版本题目关系行
+     *
+     * @param versionId 版本ID
+     * @param dto       题目内容与卷内配置
+     * @return 保存结果（关系行ID / 题目库ID / 题号）
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public QuestionSaveResultDto add(Long versionId, QuestionSaveDto dto) {
@@ -104,6 +111,13 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
         return buildResult(relation.getId(), question.getId(), relation.getQuestionNo());
     }
 
+    /**
+     * 修改题目：卷内配置直接更新关系行；题目内容编辑按引用计数原地更新或写时复制
+     *
+     * @param versionId 版本ID
+     * @param dto       题目内容与卷内配置（id 为关系行ID）
+     * @return 保存结果（写时复制后 questionId 可能变化）
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public QuestionSaveResultDto update(Long versionId, QuestionSaveDto dto) {
@@ -199,6 +213,12 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
         return buildResult(relation.getId(), finalQuestionId, finalQuestionNo);
     }
 
+    /**
+     * 删除题目（软删关系行 enable=9，不删题目库行；同步清理引用该题的逻辑规则与 logic_flag）
+     *
+     * @param versionId 版本ID
+     * @param ids       版本题目ID（关系行ID）集合
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void delete(Long versionId, List<Long> ids) {
@@ -231,6 +251,9 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
         syncVersionQuestionCount(versionId);
     }
 
+    /**
+     * 获取可编辑的问卷版本（仅草稿或已驳回）
+     */
     private SurveyVersion requireEditableVersion(Long versionId) {
         if (versionId == null) {
             throw new ServiceException("版本ID不能为空");
@@ -246,6 +269,9 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
         return version;
     }
 
+    /**
+     * 校验题目序号在版本内唯一
+     */
     private void checkQuestionNoUnique(Long versionId, Integer questionNo, Long excludeId) {
         if (questionNo == null) {
             return;
@@ -260,6 +286,9 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
         }
     }
 
+    /**
+     * 校验题目码号在版本内唯一且长度合规
+     */
     private void checkQuestionCodeUnique(Long versionId, String questionCode, Long excludeId) {
         if (StringUtils.isBlank(questionCode)) {
             return;
@@ -303,6 +332,9 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
         return typeByNo;
     }
 
+    /**
+     * 根据保存入参构建题目库实体
+     */
     private Question buildQuestion(QuestionSaveDto dto) {
         Question q = new Question();
         QuestionSaveSupport.applyContent(q, dto);
@@ -318,6 +350,9 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
         }
     }
 
+    /**
+     * 根据保存入参构建版本题目关系行
+     */
     private SurveyVersionQuestion buildRelation(SurveyVersion version, QuestionSaveDto dto, Long questionId, Integer questionNo) {
         SurveyVersionQuestion relation = new SurveyVersionQuestion();
         relation.setSurveyId(version.getSurveyId());
@@ -347,6 +382,9 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
         return relation;
     }
 
+    /**
+     * 按版本逻辑规则刷新涉及题目的逻辑标识
+     */
     private void refreshLogicFlags(Long versionId) {
         versionQuestionMapper.update(null, Wrappers.<SurveyVersionQuestion>lambdaUpdate()
             .set(SurveyVersionQuestion::getLogicFlag, 0)
@@ -370,6 +408,9 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
         }
     }
 
+    /**
+     * 同步版本题目数量到版本表
+     */
     private void syncVersionQuestionCount(Long versionId) {
         long count = versionQuestionMapper.selectCount(Wrappers.<SurveyVersionQuestion>lambdaQuery()
             .eq(SurveyVersionQuestion::getVersionId, versionId)
@@ -382,6 +423,9 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
         surveyVersionMapper.updateById(update);
     }
 
+    /**
+     * 构造题目保存结果
+     */
     private QuestionSaveResultDto buildResult(Long relationId, Long questionId, Integer questionNo) {
         QuestionSaveResultDto result = new QuestionSaveResultDto();
         result.setRelationId(relationId);

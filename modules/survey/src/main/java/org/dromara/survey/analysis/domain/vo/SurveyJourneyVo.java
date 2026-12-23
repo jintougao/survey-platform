@@ -14,10 +14,28 @@ import org.dromara.survey.analysis.domain.dto.SurveyJourneyDto;
 public class SurveyJourneyVo implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
+    /**
+     * 主键ID
+     */
     private Long id;
+    /**
+     * 流程名称
+     */
     private String flowName;
+    /**
+     * 负责人 id
+     */
     private Long ownerId;
+    /**
+     * 管理员 id 列表（JSON）
+     */
     private String adminIds;
+    /**
+     * 成员 id 列表（JSON）
+     */
     private String memberIds;
+    /**
+     * 状态（0 正常 1 停用）
+     */
     private Integer status;
 }

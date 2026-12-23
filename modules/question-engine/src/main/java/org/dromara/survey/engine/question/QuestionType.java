@@ -36,6 +36,9 @@ public enum QuestionType {
      */
     private final String label;
 
+    /**
+     * 按编码获取题型枚举
+     */
     public static QuestionType of(int code) {
         return Arrays.stream(values())
             .filter(type -> type.code == code)

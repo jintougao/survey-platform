@@ -4,6 +4,7 @@ import io.github.linpeilie.annotations.AutoMapper;
 import lombok.Data;
 import java.io.Serial;
 import java.io.Serializable;
+import java.math.BigDecimal;
 import org.dromara.survey.survey.domain.SurveyTemplateVersionQuestion;
 
 /**
@@ -30,4 +31,18 @@ public class SurveyTemplateVersionQuestionDto implements Serializable {
     private String deptName;
     private Integer sortOrder;
     private Integer enable;
+
+    // ---------- 题目库内容（模板快照题目预览用，联表填充） ----------
+
+    private Integer questionType;
+    private Integer ratingMode;
+    private Integer lang;
+    private String questionTitle;
+    private String questionText;
+    private String fillHint;
+    private String options;
+    private String optionsSchema;
+    private Integer textMaxLength;
+    private BigDecimal minValue;
+    private BigDecimal maxValue;
 }

@@ -14,9 +14,15 @@ import java.util.Set;
  */
 public final class QuestionSchemaLabelSupport {
 
+    /**
+     * 私有构造，工具类禁止实例化
+     */
     private QuestionSchemaLabelSupport() {
     }
 
+    /**
+     * 推导题型 schema 中需要提供译文的文案键集合
+     */
     public static Set<String> schemaLabelKeys(Question question) {
         Set<String> keys = new LinkedHashSet<>();
         if (question == null || question.getQuestionType() == null || StringUtils.isBlank(question.getOptionsSchema())) {
@@ -57,6 +63,9 @@ public final class QuestionSchemaLabelSupport {
         return keys;
     }
 
+    /**
+     * 收集数组结构中带 key/label 的文案键
+     */
     private static void addKeyedLabels(Set<String> keys, JsonNode array) {
         if (array == null || !array.isArray()) {
             return;
@@ -69,6 +78,9 @@ public final class QuestionSchemaLabelSupport {
         }
     }
 
+    /**
+     * 读取 JSON 对象的文本字段，缺失或 null 时返回 null
+     */
     private static String text(JsonNode node, String field) {
         JsonNode value = node.get(field);
         return value == null || value.isNull() ? null : value.asText();

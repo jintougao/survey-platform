@@ -8,6 +8,9 @@ import org.springframework.stereotype.Component;
 @Component
 public class LongTextHandler extends AbstractTextHandler {
 
+    /**
+     * 构造长文本题处理器
+     */
     public LongTextHandler() {
         super(3, "LONG_TEXT", "长文本", 2000);
     }

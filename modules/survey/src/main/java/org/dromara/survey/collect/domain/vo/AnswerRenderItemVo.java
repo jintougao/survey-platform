@@ -13,11 +13,32 @@ import java.io.Serializable;
 public class AnswerRenderItemVo implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
+    /**
+     * 题目ID
+     */
     private Long questionId;
+    /**
+     * 题号
+     */
     private Integer questionNo;
+    /**
+     * 题型编码（0-10）
+     */
     private Integer questionType;
+    /**
+     * 题目标题
+     */
     private String questionTitle;
+    /**
+     * 是否必答：1是 0否
+     */
     private Integer required;
+    /**
+     * 是否已作答：1是 0否
+     */
     private Integer answered;
+    /**
+     * 该题作答回显内容
+     */
     private AnswerRenderVo render;
 }

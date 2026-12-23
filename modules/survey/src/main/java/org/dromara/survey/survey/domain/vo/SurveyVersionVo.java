@@ -125,6 +125,11 @@ public class SurveyVersionVo implements Serializable {
     private List<Integer> supportLangs;
 
     /**
+     * 画布布局 JSON（版本设置）
+     */
+    private String layoutJson;
+
+    /**
      * 创建时间
      */
     private Date createTime;

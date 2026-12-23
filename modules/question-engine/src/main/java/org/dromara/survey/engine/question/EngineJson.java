@@ -17,6 +17,9 @@ public final class EngineJson {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
+    /**
+     * 私有构造，工具类禁止实例化
+     */
     private EngineJson() {
     }
 
@@ -64,6 +67,9 @@ public final class EngineJson {
         return keys;
     }
 
+    /**
+     * 读取 JSON 对象的文本字段
+     */
     public static String text(JsonNode node, String field) {
         if (node == null || !node.has(field) || node.get(field).isNull()) {
             return null;
@@ -71,6 +77,9 @@ public final class EngineJson {
         return node.get(field).asText();
     }
 
+    /**
+     * 读取 JSON 对象的数值字段并转为 BigDecimal
+     */
     public static BigDecimal decimal(JsonNode node, String field) {
         JsonNode value = node == null ? null : node.get(field);
         if (value == null || value.isNull() || !value.isNumber()) {
@@ -79,6 +88,9 @@ public final class EngineJson {
         return value.decimalValue();
     }
 
+    /**
+     * 校验选项键格式（1-32 位字母、数字、下划线或短横线）
+     */
     public static boolean isValidKey(String key) {
         return key != null && key.matches("[A-Za-z0-9_\\-]{1,32}");
     }

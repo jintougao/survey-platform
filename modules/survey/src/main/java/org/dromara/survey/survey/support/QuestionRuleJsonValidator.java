@@ -24,6 +24,9 @@ public final class QuestionRuleJsonValidator {
     private static final int MAX_DEPTH = 2;
     private static final int MAX_CONDITIONS = 20;
 
+    /**
+     * 私有构造，工具类禁止实例化
+     */
     private QuestionRuleJsonValidator() {
     }
 
@@ -56,6 +59,9 @@ public final class QuestionRuleJsonValidator {
         }
     }
 
+    /**
+     * 递归校验条件节点（AND/OR 组合、嵌套深度与叶子数量上限）
+     */
     private static void validateCondition(JsonNode node, String rootKey, int currentNo,
                                           Map<Integer, Integer> typeByNo, int depth, int[] leafCounter) {
         if (node == null || !node.isObject()) {

@@ -278,6 +278,9 @@ public class SurveyDeliveryController extends BaseController {
         return TableDataInfo.build(page.convert(dto -> VoConverter.toVo(dto, SurveyDeliveryLogVo.class)));
     }
 
+    /**
+     * 统计下发目标人数（手机号数 + 用户ID数）
+     */
     private int countTargets(DeliverySendVo reqVo) {
         if (reqVo == null) {
             return 0;

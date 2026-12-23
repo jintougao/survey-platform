@@ -44,6 +44,9 @@ public class SurveyTicketController extends BaseController {
 
     private final ISurveyTicketService ticketService;
 
+    /**
+     * 分页查询工单列表
+     */
     @SaCheckPermission("survey:ticket:list")
     @GetMapping("/page")
     public TableDataInfo<SurveyTicketVo> page(SurveyTicketVo reqVo, PageQuery pageQuery) {
@@ -51,6 +54,9 @@ public class SurveyTicketController extends BaseController {
         return TableDataInfo.build(page.convert(dto -> VoConverter.toVo(dto, SurveyTicketVo.class)));
     }
 
+    /**
+     * 查询待建单候选列表
+     */
     @SaCheckPermission("survey:ticket:list")
     @GetMapping("/candidates")
     public R<List<TicketCandidateVo>> candidates() {
@@ -62,6 +68,9 @@ public class SurveyTicketController extends BaseController {
         return R.ok(result);
     }
 
+    /**
+     * 查询工单详情（含流转记录与来源记录）
+     */
     @SaCheckPermission("survey:ticket:list")
     @GetMapping("/{id}")
     public R<TicketDetailVo> detail(@PathVariable Long id) {
@@ -73,6 +82,9 @@ public class SurveyTicketController extends BaseController {
         return R.ok(vo);
     }
 
+    /**
+     * 新建工单（支持幂等键）
+     */
     @SaCheckPermission("survey:ticket:add")
     @Log(title = "工单", businessType = BusinessType.INSERT)
     @PostMapping
@@ -98,6 +110,9 @@ public class SurveyTicketController extends BaseController {
         return R.ok(VoConverter.toVo(ticketService.create(dto), TicketCreateResultVo.class));
     }
 
+    /**
+     * 修改工单信息
+     */
     @SaCheckPermission("survey:ticket:edit")
     @Log(title = "工单", businessType = BusinessType.UPDATE)
     @PutMapping("/{id}")
@@ -108,6 +123,9 @@ public class SurveyTicketController extends BaseController {
         return R.ok();
     }
 
+    /**
+     * 开始整改
+     */
     @SaCheckPermission("survey:ticket:edit")
     @PostMapping("/{id}/start")
     public R<Void> start(@PathVariable Long id, @RequestBody(required = false) TicketActionVo reqVo) {
@@ -115,6 +133,9 @@ public class SurveyTicketController extends BaseController {
         return R.ok();
     }
 
+    /**
+     * 提交整改反馈
+     */
     @SaCheckPermission("survey:ticket:edit")
     @PostMapping("/{id}/submit")
     public R<Void> submit(@PathVariable Long id, @RequestBody(required = false) TicketActionVo reqVo) {
@@ -122,6 +143,9 @@ public class SurveyTicketController extends BaseController {
         return R.ok();
     }
 
+    /**
+     * 审批通过并闭环工单
+     */
     @SaCheckPermission("survey:ticket:approve")
     @PostMapping("/{id}/approve")
     public R<Void> approve(@PathVariable Long id, @RequestBody(required = false) TicketActionVo reqVo) {
@@ -129,6 +153,9 @@ public class SurveyTicketController extends BaseController {
         return R.ok();
     }
 
+    /**
+     * 驳回整改反馈
+     */
     @SaCheckPermission("survey:ticket:reject")
     @PostMapping("/{id}/reject")
     public R<Void> reject(@PathVariable Long id, @RequestBody TicketActionVo reqVo) {
@@ -136,6 +163,9 @@ public class SurveyTicketController extends BaseController {
         return R.ok();
     }
 
+    /**
+     * 已阅通知工单
+     */
     @SaCheckPermission("survey:ticket:read")
     @PostMapping("/{id}/read")
     public R<Void> read(@PathVariable Long id) {
@@ -143,6 +173,9 @@ public class SurveyTicketController extends BaseController {
         return R.ok();
     }
 
+    /**
+     * 合并来源工单
+     */
     @SaCheckPermission("survey:ticket:edit")
     @PostMapping("/{id}/merge")
     public R<Void> merge(@PathVariable Long id, @RequestParam Long sourceTicketId) {
@@ -150,6 +183,9 @@ public class SurveyTicketController extends BaseController {
         return R.ok();
     }
 
+    /**
+     * 发起复测投放
+     */
     @SaCheckPermission("survey:ticket:edit")
     @PostMapping("/{id}/recheck")
     public R<Long> recheck(@PathVariable Long id, @RequestBody Map<String, Long> body) {
@@ -158,12 +194,18 @@ public class SurveyTicketController extends BaseController {
         return R.ok(ticketService.recheck(id, surveyId, versionId, "复测投放-" + id));
     }
 
+    /**
+     * 查询复测进度
+     */
     @SaCheckPermission("survey:ticket:list")
     @GetMapping("/{id}/recheck")
     public R<Map<String, Object>> recheckProgress(@PathVariable Long id) {
         return R.ok(ticketService.recheckProgress(id));
     }
 
+    /**
+     * 补推工单闭环事件
+     */
     @SaCheckPermission("survey:ticket:edit")
     @PostMapping("/{id}/resend-webhook")
     public R<Void> resendWebhook(@PathVariable Long id) {

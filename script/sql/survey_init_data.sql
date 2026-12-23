@@ -682,10 +682,10 @@ insert into sys_menu values (2004, '审批中心', 2000, 4, 'approval', 'survey/
 insert into sys_menu values (2111, '审批通过', 2004, 1, '', '', '', 1, 0, 'F', '0', '0', 'survey:approval:approve', '#', 201, 1, now(), null, null, '');
 insert into sys_menu values (2112, '审批驳回', 2004, 1, '', '', '', 1, 0, 'F', '0', '0', 'survey:approval:reject', '#', 201, 1, now(), null, null, '');
 insert into sys_menu values (2113, '撤回审批', 2004, 1, '', '', '', 1, 0, 'F', '0', '0', 'survey:approval:cancel', '#', 201, 1, now(), null, null, '');
-insert into sys_menu values (2005, '审批流程设置', 2000, 5, 'approval-flow', 'survey/approval-flow/index', '', 1, 0, 'C', '0', '0', 'survey:approval-flow:list', 'tree', 201, 1, now(), null, null, '');
-insert into sys_menu values (2114, '新增审批流程', 2005, 1, '', '', '', 1, 0, 'F', '0', '0', 'survey:approval-flow:add', '#', 201, 1, now(), null, null, '');
-insert into sys_menu values (2115, '编辑审批流程', 2005, 1, '', '', '', 1, 0, 'F', '0', '0', 'survey:approval-flow:edit', '#', 201, 1, now(), null, null, '');
-insert into sys_menu values (2116, '删除审批流程', 2005, 1, '', '', '', 1, 0, 'F', '0', '0', 'survey:approval-flow:remove', '#', 201, 1, now(), null, null, '');
+insert into sys_menu values (2005, '审批流程设置', 2000, 5, 'flow', 'survey/flow/index', '', 1, 0, 'C', '0', '0', 'survey:flow:list', 'tree', 201, 1, now(), null, null, '');
+insert into sys_menu values (2114, '新增审批流程', 2005, 1, '', '', '', 1, 0, 'F', '0', '0', 'survey:flow:add', '#', 201, 1, now(), null, null, '');
+insert into sys_menu values (2115, '编辑审批流程', 2005, 1, '', '', '', 1, 0, 'F', '0', '0', 'survey:flow:edit', '#', 201, 1, now(), null, null, '');
+insert into sys_menu values (2116, '删除审批流程', 2005, 1, '', '', '', 1, 0, 'F', '0', '0', 'survey:flow:remove', '#', 201, 1, now(), null, null, '');
 insert into sys_menu values (2006, '问卷回收站', 2000, 6, 'recycle', 'survey/recycle/index', '', 1, 0, 'C', '0', '0', 'survey:recycle:list', 'delete', 201, 1, now(), null, null, '');
 insert into sys_menu values (2117, '恢复问卷', 2006, 1, '', '', '', 1, 0, 'F', '0', '0', 'survey:recycle:restore', '#', 201, 1, now(), null, null, '');
 insert into sys_menu values (2118, '彻底删除', 2006, 1, '', '', '', 1, 0, 'F', '0', '0', 'survey:recycle:remove', '#', 201, 1, now(), null, null, '');

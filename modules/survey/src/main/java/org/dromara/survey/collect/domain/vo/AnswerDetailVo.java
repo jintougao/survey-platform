@@ -13,6 +13,12 @@ import java.util.List;
 public class AnswerDetailVo implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
+    /**
+     * 答卷头信息
+     */
     private AnswerVo answer;
+    /**
+     * 各题作答回显列表
+     */
     private List<AnswerRenderItemVo> items;
 }

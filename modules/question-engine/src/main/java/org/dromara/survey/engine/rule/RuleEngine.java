@@ -26,6 +26,9 @@ import java.util.Map;
  */
 public final class RuleEngine {
 
+    /**
+     * 私有构造，工具类禁止实例化
+     */
     private RuleEngine() {
     }
 
@@ -144,6 +147,9 @@ public final class RuleEngine {
         return evalCondition(condition, null, null, paramCtx);
     }
 
+    /**
+     * 求值参数条件（判空、相等、包含与数值比较等）
+     */
     private static boolean evalParam(String name, RuleOp op, JsonNode valueNode, ParamContext ctx) {
         String actual = ParamContextSupport.value(ctx, name);
         switch (op) {
@@ -178,6 +184,9 @@ public final class RuleEngine {
         }
     }
 
+    /**
+     * 比较参数实际值与规则值（数值比较返回 -1/0/1，非法返回 null）
+     */
     private static Integer compareParam(String actual, JsonNode valueNode) {
         if (actual == null || valueNode == null || valueNode.isNull()) {
             return null;
@@ -191,6 +200,9 @@ public final class RuleEngine {
         }
     }
 
+    /**
+     * 求值题目条件（按题型提取作答值与规则值比较）
+     */
     private static boolean evalQuestion(LogicQuestion question, AnswerValue answer, RuleOp op, JsonNode valueNode) {
         if (op == RuleOp.EMPTY) {
             return isEmptyAnswer(answer);
@@ -260,6 +272,9 @@ public final class RuleEngine {
         }
     }
 
+    /**
+     * 判断作答是否为空
+     */
     private static boolean isEmptyAnswer(AnswerValue answer) {
         if (answer == null) {
             return true;
@@ -283,6 +298,9 @@ public final class RuleEngine {
         return true;
     }
 
+    /**
+     * 读取规则值节点的文本形式
+     */
     private static String valueText(JsonNode valueNode) {
         if (valueNode == null || valueNode.isNull()) {
             return null;
@@ -290,6 +308,9 @@ public final class RuleEngine {
         return valueNode.isValueNode() ? valueNode.asText() : valueNode.toString();
     }
 
+    /**
+     * 读取规则值节点的字符串列表
+     */
     private static List<String> valueList(JsonNode valueNode) {
         List<String> list = new ArrayList<>();
         if (valueNode == null || valueNode.isNull()) {
@@ -307,6 +328,9 @@ public final class RuleEngine {
         return list;
     }
 
+    /**
+     * 读取规则值节点的数值形式
+     */
     private static BigDecimal valueDecimal(JsonNode valueNode) {
         if (valueNode == null || valueNode.isNull()) {
             return null;
@@ -321,6 +345,9 @@ public final class RuleEngine {
         }
     }
 
+    /**
+     * 读取规则值节点的数值列表
+     */
     private static List<BigDecimal> valueDecimals(JsonNode valueNode) {
         List<BigDecimal> list = new ArrayList<>();
         if (valueNode == null || valueNode.isNull()) {

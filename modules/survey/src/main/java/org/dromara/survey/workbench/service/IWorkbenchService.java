@@ -8,9 +8,18 @@ import java.util.Map;
  */
 public interface IWorkbenchService {
 
+    /**
+     * 查询工作台概览统计
+     */
     Map<String, Object> overview();
 
+    /**
+     * 查询最近更新的问卷
+     */
     List<Map<String, Object>> recentSurveys();
 
+    /**
+     * 查询待办汇总
+     */
     Map<String, Object> todos();
 }

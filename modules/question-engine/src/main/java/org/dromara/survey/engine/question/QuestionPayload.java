@@ -29,6 +29,9 @@ public record QuestionPayload(Integer type, String options, String optionsSchema
         this(type, options, optionsSchema, minValue, maxValue, textMaxLength, required, 0);
     }
 
+    /**
+     * 获取评分模式，未设置时默认 0（数值量表）
+     */
     public int ratingModeOrDefault() {
         return ratingMode == null ? 0 : ratingMode;
     }

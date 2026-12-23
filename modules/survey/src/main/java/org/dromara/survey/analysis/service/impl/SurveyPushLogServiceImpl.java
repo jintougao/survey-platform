@@ -13,6 +13,9 @@ import org.springframework.stereotype.Service;
 @Service
 public class SurveyPushLogServiceImpl extends AbstractCrudService<SurveyPushLogMapper, SurveyPushLog, SurveyPushLogDto> implements ISurveyPushLogService {
 
+    /**
+     * 构造推送日志 CRUD 服务
+     */
     public SurveyPushLogServiceImpl(SurveyPushLogMapper mapper) {
         super(mapper, SurveyPushLog.class, SurveyPushLogDto.class);
     }

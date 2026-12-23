@@ -33,6 +33,9 @@ public class AnswerSubmittedHandler {
     private final IIntegrationService integrationService;
     private final SurveyDeliveryMapper deliveryMapper;
 
+    /**
+     * 答卷提交后事件处理：转发开放平台事件并触发自动下发
+     */
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onAnswerSubmitted(AnswerSubmittedEvent event) {
         if (event == null || event.answerId() == null) {
@@ -65,6 +68,9 @@ public class AnswerSubmittedHandler {
         }
     }
 
+    /**
+     * 格式化事件提交时间为 yyyy-MM-dd HH:mm:ss
+     */
     private String formatTime(AnswerSubmittedEvent event) {
         if (event.submitTime() == null) {
             return null;

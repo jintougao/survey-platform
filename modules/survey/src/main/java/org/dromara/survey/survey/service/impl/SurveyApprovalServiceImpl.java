@@ -90,6 +90,9 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
     private record ApprovalActor(Long userId, String name, Set<String> roles, Long deptId) {
     }
 
+    /**
+     * 提交问卷版本审批（校验题目与译文完整性，生成审批实例与分层任务，提交人命中审批人时自动通过该层）
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public ApprovalSubmitResultDto submit(Long versionId, String submitNote) {
@@ -179,6 +182,9 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
         return new ApprovalSubmitResultDto(approval.getId(), version.getStatus(), autoPassed);
     }
 
+    /**
+     * 审批通过当前任务（同层全部通过则流转下一层，末级通过则版本生效）
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void approve(Long taskId, String comment) {
@@ -230,6 +236,9 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
         }
     }
 
+    /**
+     * 审批驳回当前任务（版本置为已驳回并失效其余待办）
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void reject(Long taskId, String comment) {
@@ -271,6 +280,9 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
         }
     }
 
+    /**
+     * 撤回审批单（版本恢复草稿并失效待办任务）
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void withdraw(Long approvalId) {
@@ -304,6 +316,9 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
         }
     }
 
+    /**
+     * 查询版本的全部审批记录（按提交轮次升序）
+     */
     @Override
     public List<ApprovalDto> listByVersion(Long versionId) {
         List<SurveyApproval> approvals = approvalMapper.selectList(Wrappers.<SurveyApproval>lambdaQuery()
@@ -316,6 +331,9 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
         return result;
     }
 
+    /**
+     * 查询当前登录用户的待办审批任务
+     */
     @Override
     public List<ApprovalTaskDto> myPendingTasks() {
         LoginUser user = requireLoginUser();
@@ -345,6 +363,9 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
 
     // ---------- 内部辅助 ----------
 
+    /**
+     * 获取当前登录用户，未登录时抛出异常
+     */
     private LoginUser requireLoginUser() {
         LoginUser user = LoginHelper.getLoginUser();
         if (user == null || user.getUserId() == null) {
@@ -353,6 +374,9 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
         return user;
     }
 
+    /**
+     * 获取用户显示名（优先昵称，缺失时回退用户名）
+     */
     private String displayName(LoginUser user) {
         if (StringUtils.isNotBlank(user.getNickname())) {
             return user.getNickname();
@@ -360,10 +384,16 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
         return user.getUsername();
     }
 
+    /**
+     * 获取用户角色编码集合
+     */
     private Set<String> rolesOf(LoginUser user) {
         return user.getRolePermission() == null ? Set.of() : user.getRolePermission();
     }
 
+    /**
+     * 计算版本下一次提交的审批轮次序号
+     */
     private int nextSubmitSeq(Long versionId) {
         SurveyApproval last = approvalMapper.selectOne(Wrappers.<SurveyApproval>lambdaQuery()
             .eq(SurveyApproval::getVersionId, versionId)
@@ -372,6 +402,9 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
         return last == null || last.getSubmitSeq() == null ? 1 : last.getSubmitSeq() + 1;
     }
 
+    /**
+     * 解析问卷适用的审批节点（优先科室配置，其次全局默认配置）
+     */
     private List<FlowNode> resolveNodes(SurveyInfo survey) {
         SurveyApprovalFlow flow = null;
         if (survey.getDeptId() != null) {
@@ -410,6 +443,9 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
         return nodes;
     }
 
+    /**
+     * 解析审批人用户ID列表（兼容 JSON 数组与逗号分隔）
+     */
     private List<Long> parseUserIds(String value) {
         List<Long> ids = new ArrayList<>();
         if (StringUtils.isBlank(value)) {
@@ -436,6 +472,9 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
         return ids;
     }
 
+    /**
+     * 将审批节点构造成审批流快照 JSON
+     */
     private String buildSnapshot(List<FlowNode> nodes) {
         ObjectMapper mapper = JsonUtils.getObjectMapper();
         ObjectNode root = mapper.createObjectNode();
@@ -454,6 +493,9 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
         return root.toString();
     }
 
+    /**
+     * 从审批流快照 JSON 还原审批节点
+     */
     private List<FlowNode> parseNodes(String snapshot) {
         List<FlowNode> nodes = new ArrayList<>();
         if (StringUtils.isBlank(snapshot)) {
@@ -479,6 +521,9 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
         return nodes;
     }
 
+    /**
+     * 为指定审批层级创建任务（提交人命中审批人时自动通过并生成提示语）
+     */
     private List<String> createTasksForLevel(SurveyApproval approval, List<FlowNode> nodes,
                                              int level, ApprovalActor submitter, Date actTime,
                                              Map<String, String> roleNames) {
@@ -505,6 +550,9 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
         return autoPassed;
     }
 
+    /**
+     * 写入单条审批任务
+     */
     private void insertTask(SurveyApproval approval, FlowNode node, int status, Long assigneeId,
                             String assigneeName, String comment, Date now) {
         SurveyApprovalTask task = new SurveyApprovalTask();
@@ -526,6 +574,9 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
         taskMapper.insert(task);
     }
 
+    /**
+     * 判断人员是否匹配审批节点（指定用户，或角色且符合机构范围）
+     */
     private boolean matches(FlowNode node, ApprovalActor actor, Long orgId) {
         if (actor == null || actor.userId() == null) {
             return false;
@@ -543,6 +594,9 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
         return true;
     }
 
+    /**
+     * 生成提交人自动通过的提示语
+     */
     private String autoPassMessage(FlowNode node, Map<String, String> roleNames) {
         if (node.level() == 1) {
             return "提交人与科室领导为同一人，科室审批默认通过。";
@@ -590,6 +644,9 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
         completenessChecker.validate(version.getId(), langs);
     }
 
+    /**
+     * 判断指定层级的审批任务是否已全部通过或失效
+     */
     private boolean allTasksDone(Long approvalId, Integer levelNo) {
         Long pending = taskMapper.selectCount(Wrappers.<SurveyApprovalTask>lambdaQuery()
             .eq(SurveyApprovalTask::getApprovalId, approvalId)
@@ -598,6 +655,9 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
         return pending == null || pending == 0;
     }
 
+    /**
+     * 获取待处理的审批任务，不存在或已处理时抛出异常
+     */
     private SurveyApprovalTask requirePendingTask(Long taskId) {
         SurveyApprovalTask task = taskMapper.selectById(taskId);
         if (task == null) {
@@ -609,6 +669,9 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
         return task;
     }
 
+    /**
+     * 判断当前用户是否有权处理该审批任务
+     */
     private boolean canAct(SurveyApprovalTask task, LoginUser user) {
         if (task.getAssigneeId() != null) {
             return task.getAssigneeId().equals(user.getUserId());
@@ -623,6 +686,9 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
         return true;
     }
 
+    /**
+     * 将审批单下剩余待处理任务置为已失效
+     */
     private void invalidatePendingTasks(Long approvalId) {
         List<SurveyApprovalTask> pending = taskMapper.selectList(Wrappers.<SurveyApprovalTask>lambdaQuery()
             .eq(SurveyApprovalTask::getApprovalId, approvalId)
@@ -633,6 +699,9 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
         }
     }
 
+    /**
+     * 完成审批：审批单通过、旧版本置为已替代、当前版本生效并发布事件
+     */
     private void complete(SurveyApproval approval, SurveyVersion version, SurveyInfo survey, Date now) {
         approval.setStatus(APPROVAL_PASSED);
         approval.setFinishTime(now);
@@ -668,6 +737,9 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
             now));
     }
 
+    /**
+     * 审批实例实体转 DTO（含分层任务列表）
+     */
     private ApprovalDto toDto(SurveyApproval approval) {
         ApprovalDto dto = new ApprovalDto();
         dto.setId(approval.getId());
@@ -699,6 +771,9 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
         return dto;
     }
 
+    /**
+     * 审批任务实体转 DTO
+     */
     private ApprovalTaskDto toTaskDto(SurveyApprovalTask task) {
         ApprovalTaskDto dto = new ApprovalTaskDto();
         dto.setId(task.getId());

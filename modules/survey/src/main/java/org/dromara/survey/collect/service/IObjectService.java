@@ -14,14 +14,29 @@ import java.util.List;
  */
 public interface IObjectService {
 
+    /**
+     * 分页查询患者档案
+     */
     Page<SurveyPatientDto> patientPage(SurveyPatientDto query, PageQuery pageQuery);
 
+    /**
+     * 查询患者档案详情
+     */
     SurveyPatientDto patientGet(Long id);
 
+    /**
+     * 查询患者的历史答卷
+     */
     List<SurveyAnswerDto> patientAnswers(Long id);
 
+    /**
+     * 分页查询员工档案
+     */
     Page<SurveyEmployeeDto> employeePage(SurveyEmployeeDto query, PageQuery pageQuery);
 
+    /**
+     * 查询员工的历史答卷
+     */
     List<SurveyAnswerDto> employeeAnswers(Long id);
 
     /** 批量导入员工档案（一行一条：工号,姓名,科室名称,岗位,职称,手机号；已存在按工号更新） */

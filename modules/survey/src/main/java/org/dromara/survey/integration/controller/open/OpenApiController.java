@@ -43,10 +43,16 @@ public class OpenApiController extends BaseController {
     private final IAnswerService answerService;
     private final ISurveyTicketService ticketService;
 
+    /**
+     * 开放接口统一鉴权：校验签名、时间窗与限流
+     */
     private void auth(String appKey, String timestamp, String nonce, String sign, String body, String path, String method) {
         integrationService.verifyOpenRequest(appKey, timestamp, nonce, sign, body, path, method, ServletUtils.getClientIP());
     }
 
+    /**
+     * 开放接口：查询已发布问卷列表
+     */
     @GetMapping("/survey/list")
     public R<List<Map<String, Object>>> surveyList(@RequestHeader("X-App-Key") String appKey,
                                                    @RequestHeader("X-Timestamp") String timestamp,
@@ -66,6 +72,9 @@ public class OpenApiController extends BaseController {
         return R.ok(result);
     }
 
+    /**
+     * 开放接口：查询答卷详情
+     */
     @GetMapping("/survey/answer/{id}")
     public R<Map<String, Object>> answerDetail(@PathVariable Long id,
                                               @RequestHeader("X-App-Key") String appKey,
@@ -85,6 +94,9 @@ public class OpenApiController extends BaseController {
         return R.ok(result);
     }
 
+    /**
+     * 开放接口：创建工单（支持幂等键）
+     */
     @PostMapping("/ticket/create")
     public R<TicketCreateResultDto> createTicket(@RequestHeader("X-App-Key") String appKey,
                                                  @RequestHeader("X-Timestamp") String timestamp,
@@ -117,6 +129,9 @@ public class OpenApiController extends BaseController {
         return R.ok(ticketService.create(dto));
     }
 
+    /**
+     * 读取 JSON 对象的文本字段，缺失时返回默认值
+     */
     private String text(JsonNode node, String field, String defaultValue) {
         if (node == null || !node.hasNonNull(field)) {
             return defaultValue;
@@ -124,6 +139,9 @@ public class OpenApiController extends BaseController {
         return node.get(field).asText();
     }
 
+    /**
+     * 读取 JSON 对象的长整型字段
+     */
     private Long longVal(JsonNode node, String field) {
         if (node == null || !node.hasNonNull(field)) {
             return null;
@@ -132,6 +150,9 @@ public class OpenApiController extends BaseController {
         return value.isNumber() ? value.asLong() : null;
     }
 
+    /**
+     * 读取 JSON 对象的整型字段
+     */
     private Integer intVal(JsonNode node, String field) {
         if (node == null || !node.hasNonNull(field)) {
             return null;
@@ -140,6 +161,9 @@ public class OpenApiController extends BaseController {
         return value.isNumber() ? value.asInt() : null;
     }
 
+    /**
+     * 开放接口：接收外部事件
+     */
     @PostMapping("/event/{eventCode}")
     public R<Void> event(@PathVariable String eventCode,
                          @RequestHeader("X-App-Key") String appKey,
@@ -152,6 +176,9 @@ public class OpenApiController extends BaseController {
         return R.ok();
     }
 
+    /**
+     * 开放接口：HIS 患者信息查询（占位适配器）
+     */
     @GetMapping("/his/patient/{id}")
     public R<Map<String, Object>> hisPatient(@PathVariable String id) {
         Map<String, Object> result = new LinkedHashMap<>();
@@ -161,6 +188,9 @@ public class OpenApiController extends BaseController {
         return R.ok(result);
     }
 
+    /**
+     * 开放接口：HR 员工信息查询（占位适配器）
+     */
     @GetMapping("/hr/employee/{id}")
     public R<Map<String, Object>> hrEmployee(@PathVariable String id) {
         Map<String, Object> result = new LinkedHashMap<>();
@@ -170,6 +200,9 @@ public class OpenApiController extends BaseController {
         return R.ok(result);
     }
 
+    /**
+     * 开放接口：企业微信待办推送（占位适配器）
+     */
     @PostMapping("/wecom/todo")
     public R<Map<String, Object>> wecomTodo(@RequestBody Map<String, Object> body) {
         Map<String, Object> result = new LinkedHashMap<>();
@@ -179,6 +212,9 @@ public class OpenApiController extends BaseController {
         return R.ok(result);
     }
 
+    /**
+     * 开放接口：公众号模板消息推送（占位适配器）
+     */
     @PostMapping("/wechat/message")
     public R<Map<String, Object>> wechatMessage(@RequestBody Map<String, Object> body) {
         Map<String, Object> result = new LinkedHashMap<>();
@@ -188,6 +224,9 @@ public class OpenApiController extends BaseController {
         return R.ok(result);
     }
 
+    /**
+     * 开放接口：短信发送（占位适配器）
+     */
     @PostMapping("/sms/send")
     public R<Map<String, Object>> smsSend(@RequestBody Map<String, Object> body) {
         Map<String, Object> result = new LinkedHashMap<>();
@@ -198,6 +237,9 @@ public class OpenApiController extends BaseController {
         return R.ok(result);
     }
 
+    /**
+     * 开放接口：OA 整改待办推送（占位适配器）
+     */
     @PostMapping("/oa/todo")
     public R<Map<String, Object>> oaTodo(@RequestBody Map<String, Object> body) {
         Map<String, Object> result = new LinkedHashMap<>();
@@ -207,6 +249,9 @@ public class OpenApiController extends BaseController {
         return R.ok(result);
     }
 
+    /**
+     * 开放接口：统一身份认证授权（占位适配器）
+     */
     @GetMapping("/sso/authorize")
     public R<Map<String, Object>> ssoAuthorize() {
         Map<String, Object> result = new LinkedHashMap<>();

@@ -29,6 +29,9 @@ public enum RuleOp {
      */
     private final String code;
 
+    /**
+     * 按编码获取规则操作符枚举
+     */
     public static RuleOp of(String code) {
         return Arrays.stream(values())
             .filter(op -> op.code.equals(code))

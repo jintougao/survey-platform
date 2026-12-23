@@ -23,6 +23,9 @@ public abstract class AbstractTextHandler implements QuestionHandler {
     private final String label;
     private final int defaultMaxLength;
 
+    /**
+     * 构造文本题处理器
+     */
     protected AbstractTextHandler(int type, String code, String label, int defaultMaxLength) {
         this.type = type;
         this.code = code;
@@ -30,16 +33,25 @@ public abstract class AbstractTextHandler implements QuestionHandler {
         this.defaultMaxLength = defaultMaxLength;
     }
 
+    /**
+     * 题型枚举值
+     */
     @Override
     public int type() {
         return type;
     }
 
+    /**
+     * 题型元信息
+     */
     @Override
     public QuestionMeta meta() {
         return new QuestionMeta(type, code, label, AnswerKind.TEXT, true);
     }
 
+    /**
+     * 保存题目时的定义校验
+     */
     @Override
     public void validateDefinition(QuestionPayload payload) {
         if (!QuestionSupport.isBlank(payload.options())) {
@@ -54,6 +66,9 @@ public abstract class AbstractTextHandler implements QuestionHandler {
         }
     }
 
+    /**
+     * 提交答卷时的答案校验
+     */
     @Override
     public void validateAnswer(QuestionPayload payload, AnswerValue answer) {
         String text = answer == null ? null : answer.text();
@@ -67,6 +82,9 @@ public abstract class AbstractTextHandler implements QuestionHandler {
         }
     }
 
+    /**
+     * 统计
+     */
     @Override
     public QuestionStatVo stat(QuestionPayload payload, List<AnswerValue> answers) {
         long answered = 0;
@@ -83,6 +101,9 @@ public abstract class AbstractTextHandler implements QuestionHandler {
         return vo;
     }
 
+    /**
+     * 回显
+     */
     @Override
     public AnswerRenderVo render(QuestionPayload payload, AnswerValue answer, RenderContext ctx) {
         AnswerRenderVo vo = new AnswerRenderVo();

@@ -47,6 +47,9 @@ public class SurveyStatServiceImpl implements ISurveyStatService {
     private final SurveyAnswerDetailMapper detailMapper;
     private final QuestionValidator questionValidator;
 
+    /**
+     * 按问卷/版本统计（versionId 为空取当前生效版本）
+     */
     @Override
     public SurveyStatDto stat(Long surveyId, Long versionId) {
         SurveyInfo survey = surveyInfoMapper.selectById(surveyId);

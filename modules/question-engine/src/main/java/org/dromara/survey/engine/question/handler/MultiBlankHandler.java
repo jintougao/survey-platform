@@ -37,16 +37,25 @@ public class MultiBlankHandler implements QuestionHandler {
     private record Blank(String subKey, String label, String type, int maxLength, boolean required) {
     }
 
+    /**
+     * 题型枚举值
+     */
     @Override
     public int type() {
         return 6;
     }
 
+    /**
+     * 题型元信息
+     */
     @Override
     public QuestionMeta meta() {
         return new QuestionMeta(6, "MULTI_BLANK", "多空填空", AnswerKind.JSON, true);
     }
 
+    /**
+     * 保存题目时的定义校验
+     */
     @Override
     public void validateDefinition(QuestionPayload payload) {
         if (!QuestionSupport.isBlank(payload.options())) {
@@ -58,6 +67,9 @@ public class MultiBlankHandler implements QuestionHandler {
         blanks(payload);
     }
 
+    /**
+     * 提交答卷时的答案校验
+     */
     @Override
     public void validateAnswer(QuestionPayload payload, AnswerValue answer) {
         List<Blank> blanks = blanks(payload);
@@ -111,6 +123,9 @@ public class MultiBlankHandler implements QuestionHandler {
         }
     }
 
+    /**
+     * 统计
+     */
     @Override
     public QuestionStatVo stat(QuestionPayload payload, List<AnswerValue> answers) {
         long answered = 0;
@@ -132,6 +147,9 @@ public class MultiBlankHandler implements QuestionHandler {
         return vo;
     }
 
+    /**
+     * 回显
+     */
     @Override
     public AnswerRenderVo render(QuestionPayload payload, AnswerValue answer, RenderContext ctx) {
         AnswerRenderVo vo = new AnswerRenderVo();
@@ -161,6 +179,9 @@ public class MultiBlankHandler implements QuestionHandler {
         return vo;
     }
 
+    /**
+     * 解析并校验多空填空题的填空项定义
+     */
     private List<Blank> blanks(QuestionPayload payload) {
         JsonNode schema = EngineJson.parse(payload.optionsSchema());
         if (!schema.isArray() || schema.isEmpty()) {
@@ -204,6 +225,9 @@ public class MultiBlankHandler implements QuestionHandler {
         return list;
     }
 
+    /**
+     * 校验单个填空项的作答值（长度与类型）
+     */
     private void validateValue(Blank blank, String value) {
         if (value.length() > blank.maxLength()) {
             throw new ServiceException("填空项长度超出限制: " + blank.subKey());

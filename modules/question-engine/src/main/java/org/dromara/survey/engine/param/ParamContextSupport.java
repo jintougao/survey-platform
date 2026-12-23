@@ -5,9 +5,15 @@ package org.dromara.survey.engine.param;
  */
 public final class ParamContextSupport {
 
+    /**
+     * 私有构造，工具类禁止实例化
+     */
     private ParamContextSupport() {
     }
 
+    /**
+     * 按参数名读取参数上下文值（内置字段或扩展字段）
+     */
     public static String value(ParamContext ctx, String name) {
         if (ctx == null || name == null) {
             return null;

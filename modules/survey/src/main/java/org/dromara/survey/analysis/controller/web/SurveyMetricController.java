@@ -37,6 +37,9 @@ public class SurveyMetricController extends BaseController {
 
     private final ISurveyMetricService metricService;
 
+    /**
+     * 分页查询指标口径
+     */
     @SaCheckPermission("survey:metric:list")
     @GetMapping("/page")
     public TableDataInfo<SurveyMetricVo> page(SurveyMetricVo reqVo, PageQuery pageQuery) {
@@ -44,12 +47,18 @@ public class SurveyMetricController extends BaseController {
         return TableDataInfo.build(page.convert(dto -> VoConverter.toVo(dto, SurveyMetricVo.class)));
     }
 
+    /**
+     * 查询指标口径详情
+     */
     @SaCheckPermission("survey:metric:list")
     @GetMapping("/{id}")
     public R<SurveyMetricVo> getInfo(@PathVariable Long id) {
         return R.ok(VoConverter.toVo(metricService.get(id), SurveyMetricVo.class));
     }
 
+    /**
+     * 新增指标口径
+     */
     @SaCheckPermission("survey:metric:add")
     @Log(title = "指标口径", businessType = BusinessType.INSERT)
     @PostMapping
@@ -57,6 +66,9 @@ public class SurveyMetricController extends BaseController {
         return R.ok(metricService.save(VoConverter.toDto(reqVo, SurveyMetricDto.class)));
     }
 
+    /**
+     * 修改指标口径
+     */
     @SaCheckPermission("survey:metric:edit")
     @Log(title = "指标口径", businessType = BusinessType.UPDATE)
     @PutMapping
@@ -65,6 +77,9 @@ public class SurveyMetricController extends BaseController {
         return R.ok();
     }
 
+    /**
+     * 删除指标口径
+     */
     @SaCheckPermission("survey:metric:remove")
     @Log(title = "指标口径", businessType = BusinessType.DELETE)
     @DeleteMapping("/{ids}")
@@ -73,6 +88,9 @@ public class SurveyMetricController extends BaseController {
         return R.ok();
     }
 
+    /**
+     * 按口径重算指标当前值
+     */
     @SaCheckPermission("survey:metric:edit")
     @PostMapping("/{id}/recalc")
     public R<Map<String, Object>> recalc(@PathVariable Long id) {

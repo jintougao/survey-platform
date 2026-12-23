@@ -46,4 +46,12 @@ public class SurveySaveDto implements Serializable {
     private List<Integer> supportLangs;
     private Date startTime;
     private Date endTime;
+
+    // ---------- 仅新建问卷时生效：选择模板 / 批量初始题目 ----------
+
+    /** 选择模板创建时传：模板版本ID（启用模板的启用版本） */
+    private Long templateVersionId;
+
+    /** 批量新增初始题目（结构与单题保存一致） */
+    private List<QuestionSaveDto> questions;
 }

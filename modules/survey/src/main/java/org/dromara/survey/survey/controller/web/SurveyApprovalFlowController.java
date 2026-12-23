@@ -33,19 +33,25 @@ import java.util.List;
 @Validated
 @RequiredArgsConstructor
 @RestController
-@RequestMapping("/web/survey/approval-flow")
+@RequestMapping("/web/survey/flow")
 public class SurveyApprovalFlowController extends BaseController {
 
     private final ISurveyApprovalFlowService flowService;
 
-    @SaCheckPermission("survey:approval-flow:list")
+    /**
+     * 分页查询审批流程设置
+     */
+    @SaCheckPermission("survey:flow:list")
     @GetMapping("/page")
     public TableDataInfo<ApprovalFlowVo> page(ApprovalFlowVo query, PageQuery pageQuery) {
         Page<ApprovalFlowDto> page = flowService.page(ApprovalConverter.toFlowDto(query), pageQuery);
         return TableDataInfo.build(page.convert(ApprovalConverter::toFlowVo));
     }
 
-    @SaCheckPermission("survey:approval-flow:add")
+    /**
+     * 新建审批流程设置
+     */
+    @SaCheckPermission("survey:flow:add")
     @Log(title = "审批流程设置", businessType = BusinessType.INSERT)
     @RepeatSubmit()
     @PostMapping
@@ -54,7 +60,10 @@ public class SurveyApprovalFlowController extends BaseController {
         return R.ok();
     }
 
-    @SaCheckPermission("survey:approval-flow:edit")
+    /**
+     * 修改审批流程设置
+     */
+    @SaCheckPermission("survey:flow:edit")
     @Log(title = "审批流程设置", businessType = BusinessType.UPDATE)
     @RepeatSubmit()
     @PutMapping
@@ -63,7 +72,10 @@ public class SurveyApprovalFlowController extends BaseController {
         return R.ok();
     }
 
-    @SaCheckPermission("survey:approval-flow:remove")
+    /**
+     * 删除审批流程设置
+     */
+    @SaCheckPermission("survey:flow:remove")
     @Log(title = "审批流程设置", businessType = BusinessType.DELETE)
     @DeleteMapping("/{ids}")
     public R<Void> remove(@NotNull(message = "流程ID不能为空") @PathVariable("ids") List<Long> ids) {

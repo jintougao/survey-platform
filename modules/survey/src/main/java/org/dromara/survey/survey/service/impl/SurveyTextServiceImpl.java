@@ -60,6 +60,9 @@ public class SurveyTextServiceImpl implements ISurveyTextService {
     private final QuestionCowSupport cowSupport;
     private final TranslationCompletenessChecker completenessChecker;
 
+    /**
+     * 查询版本全部翻译（统一视图：版本级 survey_text + 题目库级 question_text 按关系行合成）
+     */
     @Override
     public List<SurveyTextDto> listTexts(Long versionId) {
         SurveyVersion version = requireVersion(versionId);
@@ -143,6 +146,9 @@ public class SurveyTextServiceImpl implements ISurveyTextService {
         return result;
     }
 
+    /**
+     * 批量保存/更新翻译（仅草稿/已驳回版本可写；按 bizType 路由到 question_text / survey_text）
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void saveTexts(Long versionId, List<SurveyTextDto> texts) {
@@ -213,6 +219,9 @@ public class SurveyTextServiceImpl implements ISurveyTextService {
         }
     }
 
+    /**
+     * 保存版本语言配置（强制题目译文完整性校验）
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void saveLangs(Long versionId, Integer defaultLang, List<Integer> supportLangs) {
@@ -236,6 +245,9 @@ public class SurveyTextServiceImpl implements ISurveyTextService {
         versionMapper.updateById(version);
     }
 
+    /**
+     * 预检题目译文完整性（langs 为空时取版本语言集合），返回缺失明细
+     */
     @Override
     public List<MissingTranslationDto> validate(Long versionId, List<Integer> langs) {
         SurveyVersion version = requireVersion(versionId);
@@ -313,6 +325,9 @@ public class SurveyTextServiceImpl implements ISurveyTextService {
         return missing;
     }
 
+    /**
+     * 记录一条缺失译文明细
+     */
     private void addMissing(List<MissingTranslationDto> missing, Set<String> keys, SurveyVersionQuestion relation,
                             Question question, Integer lang, String field, String optionKey, String title) {
         if (!keys.contains(lang + "|" + field + "|" + optionKey)) {
@@ -369,11 +384,17 @@ public class SurveyTextServiceImpl implements ISurveyTextService {
         upsertQuestionText(rows, questionId, lang, field, optionKey, text, status);
     }
 
+    /**
+     * 判断译文行是否为有效译文（已确认且内容非空）
+     */
     private boolean isEffective(QuestionText text) {
         return text.getTranslateStatus() != null && text.getTranslateStatus() == TRANSLATE_CONFIRMED
             && StringUtils.isNotBlank(text.getText());
     }
 
+    /**
+     * 按语言、字段与选项键查找译文行
+     */
     private QuestionText findText(List<QuestionText> rows, Integer lang, String field, String optionKey) {
         for (QuestionText item : rows) {
             if (Objects.equals(item.getLang(), lang) && Objects.equals(item.getField(), field)
@@ -384,6 +405,9 @@ public class SurveyTextServiceImpl implements ISurveyTextService {
         return null;
     }
 
+    /**
+     * 新增或更新题目库译文行
+     */
     private void upsertQuestionText(List<QuestionText> rows, Long questionId, Integer lang, String field,
                                     String optionKey, String text, int status) {
         QuestionText target = findText(rows, lang, field, optionKey);
@@ -405,6 +429,9 @@ public class SurveyTextServiceImpl implements ISurveyTextService {
         }
     }
 
+    /**
+     * 新增或更新版本级冻结译文行
+     */
     private void upsertSurveyText(SurveyVersion version, int bizType, Long bizId, String optionKey,
                                   String field, Integer lang, String text, int status) {
         List<SurveyText> existing = surveyTextMapper.selectList(Wrappers.<SurveyText>lambdaQuery()
@@ -443,6 +470,9 @@ public class SurveyTextServiceImpl implements ISurveyTextService {
         }
     }
 
+    /**
+     * 获取问卷版本，不存在或已删除时抛出异常
+     */
     private SurveyVersion requireVersion(Long versionId) {
         SurveyVersion version = versionMapper.selectById(versionId);
         if (version == null || VersionStatusEnum.DELETED.getCode().equals(version.getStatus())) {
@@ -451,6 +481,9 @@ public class SurveyTextServiceImpl implements ISurveyTextService {
         return version;
     }
 
+    /**
+     * 获取可编辑的问卷版本（仅草稿或已驳回）
+     */
     private SurveyVersion requireEditableVersion(Long versionId) {
         SurveyVersion version = requireVersion(versionId);
         if (!VersionStatusEnum.DRAFT.getCode().equals(version.getStatus())
@@ -460,6 +493,9 @@ public class SurveyTextServiceImpl implements ISurveyTextService {
         return version;
     }
 
+    /**
+     * 题目库译文字段映射到统一视图 bizType
+     */
     private Integer bizTypeOfQuestionField(String field) {
         if (field == null) {
             return null;
@@ -473,6 +509,9 @@ public class SurveyTextServiceImpl implements ISurveyTextService {
         };
     }
 
+    /**
+     * 将源语言文案写入统一视图结果集
+     */
     private void putSource(Map<String, SurveyTextDto> rows, int bizType, Long bizId, String optionKey,
                            String field, Integer lang, String text) {
         if (StringUtils.isBlank(text)) {
@@ -482,10 +521,16 @@ public class SurveyTextServiceImpl implements ISurveyTextService {
         rows.put(key, toDto(bizType, bizId, optionKey, field, lang, text, TRANSLATE_CONFIRMED));
     }
 
+    /**
+     * 构造统一视图译文的去重键
+     */
     private String key(Integer bizType, Long bizId, String optionKey, String field, Integer lang) {
         return bizType + "|" + bizId + "|" + (optionKey == null ? "" : optionKey) + "|" + field + "|" + lang;
     }
 
+    /**
+     * 构造统一视图译文 DTO
+     */
     private SurveyTextDto toDto(Integer bizType, Long bizId, String optionKey, String field,
                                 Integer lang, String text, Integer translateStatus) {
         SurveyTextDto dto = new SurveyTextDto();

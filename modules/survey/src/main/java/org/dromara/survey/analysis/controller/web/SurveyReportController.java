@@ -37,6 +37,9 @@ public class SurveyReportController extends BaseController {
 
     private final ISurveyReportService reportService;
 
+    /**
+     * 分页查询智能报告
+     */
     @SaCheckPermission("survey:report:list")
     @GetMapping("/page")
     public TableDataInfo<SurveyReportVo> page(SurveyReportVo reqVo, PageQuery pageQuery) {
@@ -44,12 +47,18 @@ public class SurveyReportController extends BaseController {
         return TableDataInfo.build(page.convert(dto -> VoConverter.toVo(dto, SurveyReportVo.class)));
     }
 
+    /**
+     * 查询智能报告详情
+     */
     @SaCheckPermission("survey:report:list")
     @GetMapping("/{id}")
     public R<SurveyReportVo> detail(@PathVariable Long id) {
         return R.ok(VoConverter.toVo(reportService.get(id), SurveyReportVo.class));
     }
 
+    /**
+     * 生成智能报告
+     */
     @SaCheckPermission("survey:report:generate")
     @Log(title = "智能报告", businessType = BusinessType.INSERT)
     @PostMapping("/generate")
@@ -57,6 +66,9 @@ public class SurveyReportController extends BaseController {
         return R.ok(reportService.generate(VoConverter.toDto(reqVo, SurveyReportDto.class)));
     }
 
+    /**
+     * 手工更新报告内容
+     */
     @SaCheckPermission("survey:report:edit")
     @Log(title = "智能报告", businessType = BusinessType.UPDATE)
     @PutMapping("/{id}/content")
@@ -65,12 +77,18 @@ public class SurveyReportController extends BaseController {
         return R.ok();
     }
 
+    /**
+     * 导出报告（返回打印就绪 HTML）
+     */
     @SaCheckPermission("survey:report:export")
     @GetMapping("/{id}/export-pdf")
     public R<Map<String, Object>> export(@PathVariable Long id) {
         return R.ok(reportService.export(id));
     }
 
+    /**
+     * 删除智能报告
+     */
     @SaCheckPermission("survey:report:remove")
     @Log(title = "智能报告", businessType = BusinessType.DELETE)
     @DeleteMapping("/{ids}")

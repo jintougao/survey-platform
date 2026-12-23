@@ -13,6 +13,9 @@ import org.springframework.stereotype.Service;
 @Service
 public class SurveyContactFieldServiceImpl extends AbstractCrudService<SurveyContactFieldMapper, SurveyContactField, SurveyContactFieldDto> implements ISurveyContactFieldService {
 
+    /**
+     * 构造联系人字段 CRUD 服务
+     */
     public SurveyContactFieldServiceImpl(SurveyContactFieldMapper mapper) {
         super(mapper, SurveyContactField.class, SurveyContactFieldDto.class);
     }

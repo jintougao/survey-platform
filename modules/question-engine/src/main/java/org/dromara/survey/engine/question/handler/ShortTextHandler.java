@@ -8,6 +8,9 @@ import org.springframework.stereotype.Component;
 @Component
 public class ShortTextHandler extends AbstractTextHandler {
 
+    /**
+     * 构造短文本题处理器
+     */
     public ShortTextHandler() {
         super(5, "SHORT_TEXT", "短文本", 200);
     }

@@ -29,6 +29,9 @@ public class QuestionDefinitionValidator {
 
     private final QuestionValidator questionValidator;
 
+    /**
+     * 构造题目定义校验器
+     */
     public QuestionDefinitionValidator(QuestionValidator questionValidator) {
         this.questionValidator = questionValidator;
     }
@@ -122,6 +125,9 @@ public class QuestionDefinitionValidator {
         }
     }
 
+    /**
+     * 归一化文本/多空等文本类题型的定义字段
+     */
     private static void normalizeText(QuestionSaveDto dto, int defaultMaxLength) {
         dto.setOptions(null);
         dto.setOptionsSchema(null);
@@ -132,6 +138,9 @@ public class QuestionDefinitionValidator {
         dto.setMaxValue(null);
     }
 
+    /**
+     * 归一化评分题定义（数值量表与选项量表两类）
+     */
     private static void normalizeRating(QuestionSaveDto dto) {
         int ratingMode = dto.getRatingMode() == null ? 0 : dto.getRatingMode();
         if (ratingMode == 0) {

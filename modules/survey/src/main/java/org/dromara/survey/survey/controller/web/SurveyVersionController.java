@@ -8,7 +8,8 @@ import org.dromara.common.idempotent.annotation.RepeatSubmit;
 import org.dromara.common.log.annotation.Log;
 import org.dromara.common.log.enums.BusinessType;
 import org.dromara.common.web.core.BaseController;
-import org.dromara.survey.survey.domain.vo.LogicRuleSaveVo;
+import org.dromara.survey.survey.domain.vo.LogicRuleListVo;
+import org.dromara.survey.survey.domain.vo.LogicRuleSaveRequestVo;
 import org.dromara.survey.survey.domain.vo.LogicRuleVo;
 import org.dromara.survey.survey.domain.vo.MissingTranslationVo;
 import org.dromara.survey.survey.domain.vo.SurveyLangsSaveVo;
@@ -31,7 +32,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 问卷版本设置与逻辑规则管理
@@ -70,26 +73,42 @@ public class SurveyVersionController extends BaseController {
      */
     @SaCheckPermission("survey:manage:list")
     @GetMapping("/{versionId}/logic-rules")
-    public R<List<LogicRuleVo>> listLogicRules(@NotNull(message = "版本ID不能为空") @PathVariable Long versionId) {
+    public R<LogicRuleListVo> listLogicRules(@NotNull(message = "版本ID不能为空") @PathVariable Long versionId) {
         List<LogicRuleDto> rules = surveyVersionService.listLogicRules(versionId);
-        return R.ok(SurveyConverter.toLogicRuleVoList(rules));
+        LogicRuleListVo vo = new LogicRuleListVo();
+        vo.setRules(SurveyConverter.toLogicRuleVoList(rules));
+        return R.ok(vo);
     }
 
     /**
      * 全量保存版本逻辑规则（仅草稿/已驳回版本可写）
      *
      * @param versionId 版本ID
-     * @param reqVoList 规则列表（空列表表示清空）
+     * @param reqVo     规则列表（{rules:[]}；空数组表示清空）
      */
     @SaCheckPermission("survey:manage:edit")
     @Log(title = "问卷逻辑规则", businessType = BusinessType.UPDATE)
     @RepeatSubmit()
     @PutMapping("/{versionId}/logic-rules")
-    public R<Void> saveLogicRules(@NotNull(message = "版本ID不能为空") @PathVariable Long versionId,
-                                  @RequestBody List<LogicRuleSaveVo> reqVoList) {
-        List<LogicRuleSaveDto> dtoList = SurveyConverter.toLogicRuleSaveDtoList(reqVoList);
+    public R<Map<String, Integer>> saveLogicRules(@NotNull(message = "版本ID不能为空") @PathVariable Long versionId,
+                                                  @RequestBody LogicRuleSaveRequestVo reqVo) {
+        if (reqVo == null || reqVo.getRules() == null) {
+            throw new org.dromara.common.core.exception.ServiceException("逻辑规则列表不能为空（清空请传空数组）");
+        }
+        List<LogicRuleSaveDto> dtoList = SurveyConverter.toLogicRuleSaveDtoList(reqVo.getRules());
         surveyVersionService.saveLogicRules(versionId, dtoList);
-        return R.ok();
+        Map<String, Integer> result = new LinkedHashMap<>();
+        result.put("count", dtoList.size());
+        return R.ok(result);
+    }
+
+    /**
+     * 版本详情（设计器加载 / 编辑回显：版本设置 + 全部未删除题目 + 逻辑规则）
+     */
+    @SaCheckPermission("survey:manage:list")
+    @GetMapping("/{versionId}")
+    public R<SurveyPreviewVo> detail(@NotNull(message = "版本ID不能为空") @PathVariable Long versionId) {
+        return R.ok(SurveyConverter.toPreviewVo(surveyVersionService.detail(versionId)));
     }
 
     /**

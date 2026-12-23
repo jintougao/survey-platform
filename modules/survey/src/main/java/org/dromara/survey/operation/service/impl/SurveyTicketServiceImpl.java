@@ -59,6 +59,9 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
     private final ISurveyDeliveryService deliveryService;
     private final SurveyEventOutboxMapper outboxMapper;
 
+    /**
+     * 分页查询工单列表（排除已删除）
+     */
     @Override
     public Page<SurveyTicketDto> page(SurveyTicketDto query, PageQuery pageQuery) {
         QueryWrapper<SurveyTicket> wrapper = new QueryWrapper<>();
@@ -84,6 +87,9 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
         return result;
     }
 
+    /**
+     * 查询工单详情（含流转记录与来源记录）
+     */
     @Override
     public TicketDetailDto detail(Long id) {
         SurveyTicket ticket = requireTicket(id);
@@ -104,6 +110,7 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
         return dto;
     }
 
+    /** 创建工单（§3.0.4 C：dedup_key 幂等，命中已有工单返回 existing/closed 标记） */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public TicketCreateResultDto create(TicketCreateDto dto) {
@@ -189,6 +196,9 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
         return buildCreateResult(ticket.getId(), false, false);
     }
 
+    /**
+     * 按去重键查找已有工单来源（幂等命中时返回已存在结果）
+     */
     private TicketCreateResultDto findExistingByDedupKey(String dedupKey) {
         SurveyTicketSource existSource = sourceMapper.selectOne(Wrappers.<SurveyTicketSource>lambdaQuery()
             .eq(SurveyTicketSource::getDedupKey, dedupKey).last("limit 1"));
@@ -200,6 +210,9 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
         return buildCreateResult(existSource.getTicketId(), true, closed);
     }
 
+    /**
+     * 构造工单创建结果
+     */
     private TicketCreateResultDto buildCreateResult(Long ticketId, boolean existing, boolean closed) {
         TicketCreateResultDto result = new TicketCreateResultDto();
         result.setTicketId(ticketId);
@@ -208,6 +221,9 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
         return result;
     }
 
+    /**
+     * 修改工单信息（忽略状态与编号，期限变更写入流转记录）
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void update(SurveyTicketDto dto, TicketActionDto action) {
@@ -225,6 +241,9 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
         }
     }
 
+    /**
+     * 开始整改（状态 0/3 → 1）
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void start(Long id, TicketActionDto action) {
@@ -240,6 +259,9 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
         recordFlow(id, "START_RECTIFY", action == null ? null : action.getOpinion(), null, null);
     }
 
+    /**
+     * 提交整改反馈（状态 1/3 → 2）
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void submit(Long id, TicketActionDto action) {
@@ -255,6 +277,9 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
             action == null ? null : action.getAttachments());
     }
 
+    /**
+     * 审批通过并闭环工单（状态 2 → 4，需复测时置为待复测）
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void approve(Long id, TicketActionDto action) {
@@ -274,6 +299,9 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
         publishClosedEvent(ticket);
     }
 
+    /**
+     * 驳回整改反馈（状态 2 → 3，驳回意见必填）
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void reject(Long id, TicketActionDto action) {
@@ -291,6 +319,9 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
         recordFlow(id, "REJECT", action.getOpinion(), null, null);
     }
 
+    /**
+     * 已阅通知工单（通知工单已阅即闭环并发布闭环事件）
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void read(Long id) {
@@ -307,6 +338,9 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
         recordFlow(id, "READ", null, null, null);
     }
 
+    /**
+     * 查询工单流转记录
+     */
     @Override
     public List<SurveyTicketDto> flow(Long id) {
         requireTicket(id);
@@ -315,6 +349,9 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
         return result;
     }
 
+    /**
+     * 合并来源工单到当前工单
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void merge(Long id, Long sourceTicketId) {
@@ -348,6 +385,9 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
         recordFlow(id, "MERGE", null, "合并来源工单:" + source.getTicketNo(), null);
     }
 
+    /**
+     * 发起复测投放并记录复测状态
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Long recheck(Long id, Long surveyId, Long versionId, String taskName) {
@@ -366,6 +406,9 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
         return deliveryId;
     }
 
+    /**
+     * 查询工单复测进度
+     */
     @Override
     public Map<String, Object> recheckProgress(Long id) {
         SurveyTicket ticket = requireTicket(id);
@@ -380,6 +423,9 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
         return result;
     }
 
+    /**
+     * 补推已闭环工单的闭环事件
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void resendWebhook(Long id) {
@@ -391,6 +437,9 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
         publishClosedEvent(ticket);
     }
 
+    /**
+     * 查询待建单候选列表（低分有效答卷）
+     */
     @Override
     public List<TicketCandidateDto> candidates() {
         // 仅有效答卷（§3.7.5）：valid_flag=1 ∧ status=1 ∧ enable=0；无效/作废/软删永不进入待建单候选
@@ -449,6 +498,9 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
         outboxMapper.insert(outbox);
     }
 
+    /**
+     * 根据截止时间刷新工单超期标记
+     */
     private void refreshOverdue(SurveyTicket ticket) {
         if (ticket.getDueDate() != null && new Date().after(ticket.getDueDate())) {
             ticket.setOverdueFlag(1);
@@ -472,6 +524,9 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
         flowMapper.insert(flow);
     }
 
+    /**
+     * 获取工单实体，不存在或已删除时抛出异常
+     */
     private SurveyTicket requireTicket(Long id) {
         SurveyTicket ticket = id == null ? null : ticketMapper.selectById(id);
         if (ticket == null || Integer.valueOf(9).equals(ticket.getStatus())) {
@@ -480,6 +535,9 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
         return ticket;
     }
 
+    /**
+     * 生成工单号（TK + 日期 + 当日序号）
+     */
     private String generateTicketNo() {
         String date = new SimpleDateFormat("yyyyMMdd").format(new Date());
         Long count = ticketMapper.selectCount(Wrappers.<SurveyTicket>lambdaQuery()
@@ -488,6 +546,9 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
         return "TK" + date + String.format("%04d", seq);
     }
 
+    /**
+     * 工单实体转 DTO（未闭环时动态计算超期标记）
+     */
     private SurveyTicketDto toDto(SurveyTicket entity) {
         SurveyTicketDto dto = MapstructUtils.convert(entity, SurveyTicketDto.class);
         if (dto != null && entity.getDueDate() != null && !Integer.valueOf(4).equals(entity.getStatus())

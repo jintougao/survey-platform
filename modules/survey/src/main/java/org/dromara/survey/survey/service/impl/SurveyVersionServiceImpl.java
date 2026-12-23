@@ -63,6 +63,11 @@ public class SurveyVersionServiceImpl implements ISurveyVersionService {
     private final QuestionMapper questionMapper;
     private final TranslationCompletenessChecker translationCompletenessChecker;
 
+    /**
+     * 修改版本设置（仅草稿/已驳回版本可编辑；含语言配置完整性校验）
+     *
+     * @param dto 版本设置 DTO（id 为版本ID）
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void update(SurveyVersionUpdateDto dto) {
@@ -255,6 +260,12 @@ public class SurveyVersionServiceImpl implements ISurveyVersionService {
         }
     }
 
+    /**
+     * 查询版本逻辑规则
+     *
+     * @param versionId 版本ID
+     * @return 规则 DTO 列表（按规则类型、ID 升序）
+     */
     @Override
     public List<LogicRuleDto> listLogicRules(Long versionId) {
         SurveyVersion version = surveyVersionMapper.selectById(versionId);
@@ -271,6 +282,12 @@ public class SurveyVersionServiceImpl implements ISurveyVersionService {
             .collect(Collectors.toList());
     }
 
+    /**
+     * 全量保存版本逻辑规则（仅草稿/已驳回版本；配置态冲突校验；同步 logic_flag）
+     *
+     * @param versionId 版本ID
+     * @param rules     规则列表（空列表表示清空）
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void saveLogicRules(Long versionId, List<LogicRuleSaveDto> rules) {
@@ -298,6 +315,13 @@ public class SurveyVersionServiceImpl implements ISurveyVersionService {
         }
     }
 
+    /**
+     * 提交审批前只读校验（《问卷题目架构设计》§5.2 / §5.16）
+     * <p>校验版本设置（limit_scope=3 须配置 biz_key_type 等）、题目 rule_json 定义期约束、
+     * 以及逻辑规则配置态冲突；不修改数据，不校验译文（译文门禁由提交审批流程单独校验）。</p>
+     *
+     * @param versionId 版本ID
+     */
     @Override
     public void validateForSubmit(Long versionId) {
         if (versionId == null) {
@@ -509,19 +533,47 @@ public class SurveyVersionServiceImpl implements ISurveyVersionService {
     private record RuleBuildResult(List<SurveyLogicRule> entities, Set<Long> affectedRelationIds) {
     }
 
+    /**
+     * 版本详情（版本设置 + 全部未删除题目 + 逻辑规则；设计器加载/编辑回显）
+     *
+     * @param versionId 版本ID
+     * @return 版本详情 DTO
+     */
+    @Override
+    public SurveyPreviewDto detail(Long versionId) {
+        return buildVersionDetail(versionId, true);
+    }
+
+    /**
+     * 版本只读预览（版本设置 + 启用题目 + 逻辑规则）
+     *
+     * @param versionId 版本ID
+     * @return 预览 DTO
+     */
     @Override
     public SurveyPreviewDto preview(Long versionId) {
+        return buildVersionDetail(versionId, false);
+    }
+
+    /**
+     * 版本详情/预览统一构建：includeDisabled=true 含停用题（编辑视图），false 仅启用题（只读预览）
+     */
+    private SurveyPreviewDto buildVersionDetail(Long versionId, boolean includeDisabled) {
         SurveyVersion version = surveyVersionMapper.selectById(versionId);
         if (version == null || VersionStatusEnum.DELETED.getCode().equals(version.getStatus())) {
             throw new ServiceException("版本不存在");
         }
-        SurveyPreviewDto preview = new SurveyPreviewDto();
-        preview.setVersion(MapstructUtils.convert(version, SurveyVersionDto.class));
-        List<SurveyVersionQuestion> relations = versionQuestionMapper.selectList(
-            Wrappers.<SurveyVersionQuestion>lambdaQuery()
-                .eq(SurveyVersionQuestion::getVersionId, versionId)
-                .eq(SurveyVersionQuestion::getEnable, QuestionEnableEnum.ENABLED.getCode())
-                .orderByAsc(SurveyVersionQuestion::getQuestionNo));
+        SurveyPreviewDto detail = new SurveyPreviewDto();
+        detail.setVersion(MapstructUtils.convert(version, SurveyVersionDto.class));
+        var query = Wrappers.<SurveyVersionQuestion>lambdaQuery()
+            .eq(SurveyVersionQuestion::getVersionId, versionId)
+            .orderByAsc(SurveyVersionQuestion::getQuestionNo);
+        if (includeDisabled) {
+            query.ne(SurveyVersionQuestion::getEnable, QuestionEnableEnum.DELETED.getCode());
+        } else {
+            query.eq(SurveyVersionQuestion::getEnable, QuestionEnableEnum.ENABLED.getCode());
+        }
+        List<SurveyVersionQuestion> relations = versionQuestionMapper.selectList(query);
         Map<Long, Question> questionMap = new HashMap<>();
         if (!relations.isEmpty()) {
             Set<Long> ids = new HashSet<>();
@@ -561,11 +613,14 @@ public class SurveyVersionServiceImpl implements ISurveyVersionService {
             dto.setMaxValue(question.getMaxValue());
             questions.add(dto);
         }
-        preview.setQuestions(questions);
-        preview.setLogicRules(listLogicRules(versionId));
-        return preview;
+        detail.setQuestions(questions);
+        detail.setLogicRules(listLogicRules(versionId));
+        return detail;
     }
 
+    /**
+     * 逻辑规则实体转 DTO
+     */
     private LogicRuleDto toLogicRuleDto(SurveyLogicRule entity) {
         LogicRuleDto dto = new LogicRuleDto();
         dto.setId(entity.getId());
@@ -587,6 +642,9 @@ public class SurveyVersionServiceImpl implements ISurveyVersionService {
         return dto;
     }
 
+    /**
+     * 获取可编辑的问卷版本（仅草稿或已驳回）
+     */
     private SurveyVersion requireEditableVersion(Long versionId) {
         if (versionId == null) {
             throw new ServiceException("版本ID不能为空");
@@ -602,6 +660,9 @@ public class SurveyVersionServiceImpl implements ISurveyVersionService {
         return version;
     }
 
+    /**
+     * 校验版本设置（唯一性策略、业务标识、答卷模式等）
+     */
     private void validateVersionSettings(SurveyVersion version) {
         Integer limitScope = version.getLimitScope();
         if (limitScope == null || limitScope < 1 || limitScope > 4) {
@@ -634,6 +695,9 @@ public class SurveyVersionServiceImpl implements ISurveyVersionService {
         supportLangs.forEach(SurveyLangEnum::of);
     }
 
+    /**
+     * 归一化支持语言列表（校验合法性、去重并补齐默认语言）
+     */
     private List<Integer> normalizeLangs(List<Integer> supportLangs, Integer defaultLang) {
         SurveyLangEnum.of(defaultLang);
         Set<Integer> set = new LinkedHashSet<>();
@@ -645,6 +709,9 @@ public class SurveyVersionServiceImpl implements ISurveyVersionService {
         return new ArrayList<>(set);
     }
 
+    /**
+     * 校验提交后外链地址仅支持 http/https
+     */
     private void validateRedirectUrl(String url) {
         if (StringUtils.isBlank(url)) {
             return;
@@ -655,6 +722,9 @@ public class SurveyVersionServiceImpl implements ISurveyVersionService {
         }
     }
 
+    /**
+     * 校验题目为选择题题型（单选/多选/下拉）
+     */
     private void requireChoiceQuestion(Question question, String message) {
         int type = question.getQuestionType() == null ? -1 : question.getQuestionType();
         if (type != 0 && type != 1 && type != 4) {
@@ -662,6 +732,9 @@ public class SurveyVersionServiceImpl implements ISurveyVersionService {
         }
     }
 
+    /**
+     * 归一化选项键列表（去除空值并去重）
+     */
     private List<String> normalizeOptionKeys(List<String> keys) {
         if (keys == null) {
             return List.of();
@@ -669,10 +742,16 @@ public class SurveyVersionServiceImpl implements ISurveyVersionService {
         return keys.stream().filter(StringUtils::isNotBlank).distinct().collect(Collectors.toList());
     }
 
+    /**
+     * 对选项键排序，用于规则源选项集合的稳定比较
+     */
     private List<String> sortedKeys(List<String> keys) {
         return keys.stream().sorted(Comparator.naturalOrder()).collect(Collectors.toList());
     }
 
+    /**
+     * 校验跳题规则不存在循环
+     */
     private void checkJumpCycle(Map<Long, Long> edges) {
         // 0=未访问 1=访问中 2=已完成
         Map<Long, Integer> state = new HashMap<>();

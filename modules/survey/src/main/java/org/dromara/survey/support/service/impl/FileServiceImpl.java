@@ -62,6 +62,9 @@ public class FileServiceImpl implements IFileService {
     @Value("${survey.file.max-size-mb:20}")
     private int globalMaxSizeMb = 20;
 
+    /**
+     * 上传文件（文件上传题：questionId 为版本题目关系ID）
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public SurveyFileDto upload(Long questionId, MultipartFile file, String clientIp) {
@@ -135,6 +138,9 @@ public class FileServiceImpl implements IFileService {
         return toDto(entity);
     }
 
+    /**
+     * 绑定附件到答卷/业务对象
+     */
     @Override
     public void bindFiles(Long answerId, Collection<Long> fileIds) {
         if (fileIds == null || fileIds.isEmpty()) {
@@ -152,6 +158,9 @@ public class FileServiceImpl implements IFileService {
         }
     }
 
+    /**
+     * 读取文件元数据
+     */
     @Override
     public SurveyFileDto get(Long fileId) {
         SurveyFile file = fileMapper.selectById(fileId);
@@ -161,6 +170,9 @@ public class FileServiceImpl implements IFileService {
         return toDto(file);
     }
 
+    /**
+     * 下载（返回资源 + 元数据）
+     */
     @Override
     public FileDownload download(Long fileId, String sign) {
         SurveyFile file = fileMapper.selectById(fileId);
@@ -179,6 +191,9 @@ public class FileServiceImpl implements IFileService {
         return new FileDownload(toDto(file), resource);
     }
 
+    /**
+     * 清理超过指定小时数的临时附件，返回清理数量
+     */
     @Override
     public int cleanTempFiles(int expireHours) {
         Date threshold = new Date(System.currentTimeMillis() - expireHours * 3_600_000L);
@@ -201,6 +216,9 @@ public class FileServiceImpl implements IFileService {
         return count;
     }
 
+    /**
+     * 校验附件归属（SPI 用）
+     */
     @Override
     public void validateReference(Long fileId) {
         SurveyFile file = fileMapper.selectById(fileId);
@@ -209,11 +227,17 @@ public class FileServiceImpl implements IFileService {
         }
     }
 
+    /**
+     * 生成下载签名
+     */
     @Override
     public String sign(Long fileId) {
         return sha256Hex("survey-file-sign:" + fileId);
     }
 
+    /**
+     * 将文件实体转换为 DTO
+     */
     private SurveyFileDto toDto(SurveyFile entity) {
         SurveyFileDto dto = new SurveyFileDto();
         dto.setId(entity.getId());
@@ -237,6 +261,9 @@ public class FileServiceImpl implements IFileService {
         return dto;
     }
 
+    /**
+     * 解析题型 schema 允许的扩展名集合，未配置时回退默认白名单
+     */
     private Set<String> acceptOf(JsonNode schema) {
         JsonNode acceptNode = schema.path("accept");
         if (acceptNode.isArray() && !acceptNode.isEmpty()) {
@@ -249,6 +276,9 @@ public class FileServiceImpl implements IFileService {
         return DEFAULT_ACCEPT;
     }
 
+    /**
+     * 清洗文件名（去除路径与控制字符，防目录穿越，超长截断）
+     */
     private String sanitizeFileName(String original) {
         if (StringUtils.isBlank(original)) {
             return "file";
@@ -269,6 +299,9 @@ public class FileServiceImpl implements IFileService {
         return name;
     }
 
+    /**
+     * 提取文件名扩展名（小写，无扩展名时返回 bin）
+     */
     private String extOf(String name) {
         int dot = name == null ? -1 : name.lastIndexOf('.');
         if (dot < 0 || dot == name.length() - 1) {
@@ -277,6 +310,9 @@ public class FileServiceImpl implements IFileService {
         return name.substring(dot + 1).toLowerCase(Locale.ROOT);
     }
 
+    /**
+     * 计算字符串的 SHA-256 十六进制摘要
+     */
     private String sha256Hex(String value) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
@@ -291,6 +327,9 @@ public class FileServiceImpl implements IFileService {
         }
     }
 
+    /**
+     * 计算文件内容的 SHA-256 十六进制摘要
+     */
     private String sha256Hex(Path path) throws Exception {
         MessageDigest digest = MessageDigest.getInstance("SHA-256");
         try (InputStream in = Files.newInputStream(path)) {

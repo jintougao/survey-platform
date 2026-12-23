@@ -31,6 +31,9 @@ public abstract class AbstractCrudService<M extends BaseMapperPlus<E, D>, E, D> 
     protected final Class<E> entityClass;
     protected final Class<D> dtoClass;
 
+    /**
+     * 构造通用 CRUD 服务
+     */
     protected AbstractCrudService(M baseMapper, Class<E> entityClass, Class<D> dtoClass) {
         this.baseMapper = baseMapper;
         this.entityClass = entityClass;
@@ -51,11 +54,17 @@ public abstract class AbstractCrudService<M extends BaseMapperPlus<E, D>, E, D> 
         return result;
     }
 
+    /**
+     * 按主键查询单条记录并转换为 DTO
+     */
     public D get(Long id) {
         E entity = baseMapper.selectById(id);
         return entity == null ? null : MapstructUtils.convert(entity, dtoClass);
     }
 
+    /**
+     * 新增记录，自动填充审计字段并返回主键ID
+     */
     public Long save(D dto) {
         E entity = MapstructUtils.convert(dto, entityClass);
         if (entity == null) {
@@ -66,6 +75,9 @@ public abstract class AbstractCrudService<M extends BaseMapperPlus<E, D>, E, D> 
         return extractId(entity);
     }
 
+    /**
+     * 按主键更新记录，自动填充更新人与更新时间
+     */
     public void update(D dto) {
         E entity = MapstructUtils.convert(dto, entityClass);
         if (entity == null) {
@@ -75,12 +87,18 @@ public abstract class AbstractCrudService<M extends BaseMapperPlus<E, D>, E, D> 
         baseMapper.updateById(entity);
     }
 
+    /**
+     * 按主键批量删除记录
+     */
     public void remove(List<Long> ids) {
         if (ids != null && !ids.isEmpty()) {
             baseMapper.deleteByIds(ids);
         }
     }
 
+    /**
+     * 按 DTO 非空字段构建查询条件（含 % 的字符串走模糊匹配），默认按主键倒序
+     */
     protected QueryWrapper<E> buildQueryWrapper(D query) {
         QueryWrapper<E> wrapper = new QueryWrapper<>();
         if (query != null) {
@@ -102,6 +120,9 @@ public abstract class AbstractCrudService<M extends BaseMapperPlus<E, D>, E, D> 
         return wrapper;
     }
 
+    /**
+     * 新建时填充 creator/createTime/updater/updateTime 审计字段
+     */
     protected void fillCreate(E entity) {
         if (entity instanceof SurveyBaseEntity base) {
             Date now = new Date();
@@ -113,6 +134,9 @@ public abstract class AbstractCrudService<M extends BaseMapperPlus<E, D>, E, D> 
         }
     }
 
+    /**
+     * 更新时填充 updater/updateTime 审计字段
+     */
     protected void fillUpdate(E entity) {
         if (entity instanceof SurveyBaseEntity base) {
             base.setUpdater(LoginHelper.getUserId());
@@ -120,6 +144,9 @@ public abstract class AbstractCrudService<M extends BaseMapperPlus<E, D>, E, D> 
         }
     }
 
+    /**
+     * 反射读取实体主键ID
+     */
     protected Long extractId(E entity) {
         try {
             Object id = entityClass.getMethod("getId").invoke(entity);

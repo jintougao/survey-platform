@@ -23,6 +23,9 @@ public enum VersionStatusEnum {
     private final Integer code;
     private final String label;
 
+    /**
+     * 按编码获取版本状态中文文案
+     */
     public static String labelOf(Integer code) {
         return Arrays.stream(values())
             .filter(item -> item.code.equals(code))

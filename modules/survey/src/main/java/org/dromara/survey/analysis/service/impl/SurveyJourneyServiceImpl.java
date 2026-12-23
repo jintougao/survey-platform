@@ -13,6 +13,9 @@ import org.springframework.stereotype.Service;
 @Service
 public class SurveyJourneyServiceImpl extends AbstractCrudService<SurveyJourneyMapper, SurveyJourney, SurveyJourneyDto> implements ISurveyJourneyService {
 
+    /**
+     * 构造旅程分析 CRUD 服务
+     */
     public SurveyJourneyServiceImpl(SurveyJourneyMapper mapper) {
         super(mapper, SurveyJourney.class, SurveyJourneyDto.class);
     }

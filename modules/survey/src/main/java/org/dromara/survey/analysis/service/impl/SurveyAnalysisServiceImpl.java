@@ -54,6 +54,9 @@ public class SurveyAnalysisServiceImpl implements ISurveyAnalysisService {
     private final QuestionMapper questionMapper;
     private final SurveyVersionQuestionMapper relationMapper;
 
+    /**
+     * 查询多维分析总览（仅统计有效答卷）
+     */
     @Override
     public MultiDimOverviewDto overview(MultiDimQueryDto query) {
         List<SurveyAnswer> answers = queryAnswers(query);
@@ -82,6 +85,9 @@ public class SurveyAnalysisServiceImpl implements ISurveyAnalysisService {
         return dto;
     }
 
+    /**
+     * 查询按月的满意度趋势
+     */
     @Override
     public List<SurveyTrendDto> trend(MultiDimQueryDto query) {
         List<SurveyAnswer> answers = queryAnswers(query);
@@ -108,6 +114,9 @@ public class SurveyAnalysisServiceImpl implements ISurveyAnalysisService {
         return result;
     }
 
+    /**
+     * 查询科室满意度对比
+     */
     @Override
     public List<DeptCompareDto> deptCompare(MultiDimQueryDto query) {
         List<SurveyAnswer> answers = queryAnswers(query);
@@ -151,6 +160,7 @@ public class SurveyAnalysisServiceImpl implements ISurveyAnalysisService {
         return result;
     }
 
+    /** 交叉分析：维度 × 指标（默认满意度均值 + 回收量） */
     @Override
     public Map<String, Object> cross(MultiDimQueryDto query) {
         List<SurveyAnswer> answers = queryAnswers(query);
@@ -184,6 +194,7 @@ public class SurveyAnalysisServiceImpl implements ISurveyAnalysisService {
         return result;
     }
 
+    /** 开放题文本分析（关键词归因；未接大模型时落示例分析结果） */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Long analyzeText(Long surveyId, Integer periodType, String period) {
@@ -284,6 +295,9 @@ public class SurveyAnalysisServiceImpl implements ISurveyAnalysisService {
         return entity.getId();
     }
 
+    /**
+     * 查询文本分析结果（id 为空时取最新一条）
+     */
     @Override
     public SurveyAiAnalysisDto textResult(Long id) {
         SurveyAiAnalysis entity = id == null ? aiAnalysisMapper.selectOne(Wrappers.<SurveyAiAnalysis>lambdaQuery()
@@ -294,6 +308,9 @@ public class SurveyAnalysisServiceImpl implements ISurveyAnalysisService {
         return MapstructUtils.convert(entity, SurveyAiAnalysisDto.class);
     }
 
+    /**
+     * 按多维查询条件检索有效答卷列表
+     */
     private List<SurveyAnswer> queryAnswers(MultiDimQueryDto query) {
         QueryWrapper<SurveyAnswer> wrapper = new QueryWrapper<>();
         // 统计口径（§3.7.5）：仅有效答卷进入满意度/均值/多维统计/交叉分析
@@ -315,6 +332,9 @@ public class SurveyAnalysisServiceImpl implements ISurveyAnalysisService {
         return answerMapper.selectList(wrapper);
     }
 
+    /**
+     * 计算答卷满意度均值
+     */
     private BigDecimal avgSatisfaction(List<SurveyAnswer> answers) {
         BigDecimal sum = BigDecimal.ZERO;
         int count = 0;

@@ -17,4 +17,10 @@ public class SurveyCreateResultDto implements Serializable {
     private Long surveyId;
     private Long versionId;
     private Integer versionNo;
+    /** 当前题目数（模板快照题 + 批量初始题） */
+    private Integer questionCount;
+    /** 引用模板时记录来源模板ID */
+    private Long sourceTemplateId;
+    /** 引用模板时记录来源模板版本号 */
+    private Integer sourceTemplateVersionNo;
 }

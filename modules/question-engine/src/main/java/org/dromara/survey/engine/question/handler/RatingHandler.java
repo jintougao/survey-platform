@@ -32,20 +32,32 @@ public class RatingHandler implements QuestionHandler {
     private static final BigDecimal DEFAULT_STEP = BigDecimal.ONE;
     private final QuestionSchemaParser parser;
 
+    /**
+     * 构造评分题处理器
+     */
     public RatingHandler(QuestionSchemaParser parser) {
         this.parser = parser;
     }
 
+    /**
+     * 题型枚举值
+     */
     @Override
     public int type() {
         return 2;
     }
 
+    /**
+     * 题型元信息
+     */
     @Override
     public QuestionMeta meta() {
         return new QuestionMeta(2, "RATING", "评分", AnswerKind.RATING, true);
     }
 
+    /**
+     * 保存题目时的定义校验
+     */
     @Override
     public void validateDefinition(QuestionPayload payload) {
         int mode = payload.ratingModeOrDefault();
@@ -93,6 +105,9 @@ public class RatingHandler implements QuestionHandler {
         }
     }
 
+    /**
+     * 提交答卷时的答案校验
+     */
     @Override
     public void validateAnswer(QuestionPayload payload, AnswerValue answer) {
         int mode = payload.ratingModeOrDefault();
@@ -132,6 +147,9 @@ public class RatingHandler implements QuestionHandler {
         }
     }
 
+    /**
+     * 统计
+     */
     @Override
     public QuestionStatVo stat(QuestionPayload payload, List<AnswerValue> answers) {
         QuestionStatVo vo = new QuestionStatVo();
@@ -144,6 +162,9 @@ public class RatingHandler implements QuestionHandler {
         return vo;
     }
 
+    /**
+     * 统计数值量表评分题的分布与均值
+     */
     private void statNumeric(QuestionPayload payload, List<AnswerValue> answers, QuestionStatVo vo) {
         Map<BigDecimal, Long> dist = new LinkedHashMap<>();
         BigDecimal sum = BigDecimal.ZERO;
@@ -179,6 +200,9 @@ public class RatingHandler implements QuestionHandler {
         vo.setDistribution(items);
     }
 
+    /**
+     * 统计选项量表评分题的分布与均值
+     */
     private void statOptionScale(QuestionPayload payload, List<AnswerValue> answers, QuestionStatVo vo) {
         List<OptionItem> options = QuestionSupport.parseOptions(payload.options(), true, true);
         Map<String, Long> counts = new LinkedHashMap<>();
@@ -234,6 +258,9 @@ public class RatingHandler implements QuestionHandler {
         vo.setDistribution(items);
     }
 
+    /**
+     * 回显
+     */
     @Override
     public AnswerRenderVo render(QuestionPayload payload, AnswerValue answer, RenderContext ctx) {
         AnswerRenderVo vo = new AnswerRenderVo();
@@ -253,6 +280,9 @@ public class RatingHandler implements QuestionHandler {
         return vo;
     }
 
+    /**
+     * 读取评分题 schema 的必填数值字段
+     */
     private BigDecimal requiredSchema(QuestionPayload payload, String field) {
         JsonNode schema = EngineJson.parse(payload.optionsSchema());
         BigDecimal value = schema.isObject() ? EngineJson.decimal(schema, field) : null;
@@ -262,6 +292,9 @@ public class RatingHandler implements QuestionHandler {
         return value;
     }
 
+    /**
+     * 读取评分步长，未配置时返回默认步长
+     */
     private BigDecimal stepOf(QuestionPayload payload) {
         JsonNode schema = EngineJson.parse(payload.optionsSchema());
         if (schema.isObject() && schema.has("step") && schema.get("step").isNumber()) {

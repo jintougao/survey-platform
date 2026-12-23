@@ -13,6 +13,9 @@ import org.springframework.stereotype.Service;
 @Service
 public class SurveyDeliveryRuleServiceImpl extends AbstractCrudService<SurveyDeliveryRuleMapper, SurveyDeliveryRule, SurveyDeliveryRuleDto> implements ISurveyDeliveryRuleService {
 
+    /**
+     * 构造投放规则 CRUD 服务
+     */
     public SurveyDeliveryRuleServiceImpl(SurveyDeliveryRuleMapper mapper) {
         super(mapper, SurveyDeliveryRule.class, SurveyDeliveryRuleDto.class);
     }

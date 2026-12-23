@@ -23,6 +23,9 @@ import java.util.Set;
  */
 public final class LogicPathEngine {
 
+    /**
+     * 私有构造，工具类禁止实例化
+     */
     private LogicPathEngine() {
     }
 
@@ -151,10 +154,16 @@ public final class LogicPathEngine {
             effectiveVisibleNos, effectiveRequiredNos);
     }
 
+    /**
+     * 判断题型是否为选择题（单选/多选/下拉）
+     */
     private static boolean isChoice(int type) {
         return type == 0 || type == 1 || type == 4;
     }
 
+    /**
+     * 在升序题目列表中查找指定题号的索引，未找到返回 -1
+     */
     private static int indexOf(List<LogicQuestion> sorted, int questionNo) {
         for (int i = 0; i < sorted.size(); i++) {
             if (sorted.get(i).questionNo() == questionNo) {
@@ -164,6 +173,9 @@ public final class LogicPathEngine {
         return -1;
     }
 
+    /**
+     * 判断选项关联规则是否命中（源题目已到达且所选选项与规则源选项有交集）
+     */
     private static boolean linkageHit(List<LogicRule> rules, Set<Integer> reachedSet, Map<Integer, AnswerValue> answers) {
         for (LogicRule rule : rules) {
             if (rule.srcQuestionNo() == null || !reachedSet.contains(rule.srcQuestionNo())) {
@@ -176,6 +188,9 @@ public final class LogicPathEngine {
         return false;
     }
 
+    /**
+     * 查找命中的跳题规则（源选项与作答有交集）
+     */
     private static LogicRule jumpHit(List<LogicRule> rules, AnswerValue sourceAnswer) {
         if (rules == null || rules.isEmpty()) {
             return null;
@@ -188,6 +203,9 @@ public final class LogicPathEngine {
         return null;
     }
 
+    /**
+     * 计算题目的运行时选项池（按关联规则过滤可用选项）
+     */
     private static List<String> runtimePool(LogicQuestion question, List<LogicRule> rules,
                                             Set<Integer> reachedSet, Map<Integer, AnswerValue> answers) {
         List<String> base = question.optionKeys() == null ? List.of() : question.optionKeys();
@@ -211,6 +229,9 @@ public final class LogicPathEngine {
         return pool;
     }
 
+    /**
+     * 判断作答选项与规则选项集合是否有交集
+     */
     private static boolean optionIntersect(AnswerValue answer, List<String> keys) {
         if (keys == null || keys.isEmpty()) {
             return false;
@@ -224,6 +245,9 @@ public final class LogicPathEngine {
         return false;
     }
 
+    /**
+     * 提取作答的选项键列表
+     */
     private static List<String> answerKeys(AnswerValue answer) {
         if (answer == null) {
             return new ArrayList<>();

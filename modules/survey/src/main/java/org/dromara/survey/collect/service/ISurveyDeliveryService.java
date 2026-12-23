@@ -17,14 +17,29 @@ import java.util.List;
  */
 public interface ISurveyDeliveryService {
 
+    /**
+     * 分页查询投放任务列表
+     */
     Page<SurveyDeliveryDto> page(SurveyDeliveryDto query, PageQuery pageQuery);
 
+    /**
+     * 查询投放任务详情
+     */
     SurveyDeliveryDto detail(Long id);
 
+    /**
+     * 新建投放任务
+     */
     Long create(SurveyDeliveryDto dto);
 
+    /**
+     * 修改投放任务
+     */
     void update(SurveyDeliveryDto dto);
 
+    /**
+     * 删除投放任务
+     */
     void remove(List<Long> ids);
 
     /** 立即投放 */

@@ -37,6 +37,9 @@ public class ObjectServiceImpl implements IObjectService {
     private final SurveyEmployeeMapper employeeMapper;
     private final SurveyAnswerMapper answerMapper;
 
+    /**
+     * 分页查询患者档案
+     */
     @Override
     public Page<SurveyPatientDto> patientPage(SurveyPatientDto query, PageQuery pageQuery) {
         QueryWrapper<SurveyPatient> wrapper = new QueryWrapper<>();
@@ -55,6 +58,9 @@ public class ObjectServiceImpl implements IObjectService {
         return result;
     }
 
+    /**
+     * 查询患者档案详情
+     */
     @Override
     public SurveyPatientDto patientGet(Long id) {
         SurveyPatient patient = patientMapper.selectById(id);
@@ -64,6 +70,9 @@ public class ObjectServiceImpl implements IObjectService {
         return MapstructUtils.convert(patient, SurveyPatientDto.class);
     }
 
+    /**
+     * 查询患者历史答卷（按用户ID关联）
+     */
     @Override
     public List<SurveyAnswerDto> patientAnswers(Long id) {
         SurveyPatient patient = patientMapper.selectById(id);
@@ -83,6 +92,9 @@ public class ObjectServiceImpl implements IObjectService {
         return result;
     }
 
+    /**
+     * 分页查询员工档案
+     */
     @Override
     public Page<SurveyEmployeeDto> employeePage(SurveyEmployeeDto query, PageQuery pageQuery) {
         QueryWrapper<SurveyEmployee> wrapper = new QueryWrapper<>();
@@ -103,6 +115,9 @@ public class ObjectServiceImpl implements IObjectService {
         return result;
     }
 
+    /**
+     * 查询员工所在科室的历史答卷（按科室ID关联）
+     */
     @Override
     public List<SurveyAnswerDto> employeeAnswers(Long id) {
         SurveyEmployee employee = employeeMapper.selectById(id);
@@ -119,6 +134,7 @@ public class ObjectServiceImpl implements IObjectService {
         return result;
     }
 
+    /** 批量导入员工档案（一行一条：工号,姓名,科室名称,岗位,职称,手机号；已存在按工号更新） */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public EmployeeImportResultVo importEmployees(String content) {

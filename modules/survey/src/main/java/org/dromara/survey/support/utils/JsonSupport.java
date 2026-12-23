@@ -14,6 +14,9 @@ import java.util.List;
  */
 public final class JsonSupport {
 
+    /**
+     * 私有构造，工具类禁止实例化
+     */
     private JsonSupport() {
     }
 

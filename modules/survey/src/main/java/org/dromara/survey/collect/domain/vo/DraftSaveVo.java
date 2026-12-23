@@ -10,5 +10,8 @@ import java.io.Serializable;
 public class DraftSaveVo implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
+    /**
+     * 草稿作答内容 JSON
+     */
     private JsonNode answers;
 }

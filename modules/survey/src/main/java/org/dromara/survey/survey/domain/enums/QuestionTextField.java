@@ -23,6 +23,9 @@ public enum QuestionTextField {
     private final String code;
     private final String label;
 
+    /**
+     * 按编码获取题目译文字段枚举
+     */
     public static QuestionTextField of(String code) {
         if (code == null || code.isBlank()) {
             throw new ServiceException("翻译字段不能为空");
@@ -33,6 +36,9 @@ public enum QuestionTextField {
             .orElseThrow(() -> new ServiceException("翻译字段非法: " + code));
     }
 
+    /**
+     * 判断译文字段编码是否合法
+     */
     public static boolean isValid(String code) {
         return code != null && Arrays.stream(values()).anyMatch(item -> item.code.equals(code));
     }

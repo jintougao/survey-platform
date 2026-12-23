@@ -14,6 +14,12 @@ import java.util.List;
 public class TextsVo implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
+    /**
+     * 语言类型枚举
+     */
     private Integer lang;
+    /**
+     * 多语言文本列表
+     */
     private List<SurveyTextVo> texts;
 }

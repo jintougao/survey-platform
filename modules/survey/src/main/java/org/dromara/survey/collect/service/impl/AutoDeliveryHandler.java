@@ -52,6 +52,9 @@ public class AutoDeliveryHandler {
     private final ISurveyDeliveryService deliveryService;
     private final IIntegrationService integrationService;
 
+    /**
+     * 问卷发布后事件处理：写入事件外发记录，并按配置自动创建投放任务
+     */
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onSurveyPublished(SurveyPublishedEvent event) {
         if (event == null || event.versionId() == null) {
@@ -70,6 +73,9 @@ public class AutoDeliveryHandler {
         }
     }
 
+    /**
+     * 将问卷发布事件投递给开放平台事件接收
+     */
     private void writeOutbox(SurveyPublishedEvent event) {
         try {
             ObjectMapper mapper = JsonUtils.getObjectMapper();
@@ -89,6 +95,9 @@ public class AutoDeliveryHandler {
         }
     }
 
+    /**
+     * 按版本默认下发配置自动创建投放任务（同版本幂等）
+     */
     private void autoCreateDelivery(SurveyPublishedEvent event, int autoDispatch) {
         SurveyVersion version = versionMapper.selectById(event.versionId());
         if (version == null || !VersionStatusEnum.ACTIVE.getCode().equals(version.getStatus())) {
@@ -154,6 +163,9 @@ public class AutoDeliveryHandler {
         deliveryService.createLink(deliveryId, null);
     }
 
+    /**
+     * 读取 JSON 整数字段（兼容数字与数字字符串）
+     */
     private Integer intField(JsonNode node, String field) {
         JsonNode v = node.get(field);
         if (v == null || v.isNull()) {
@@ -168,6 +180,9 @@ public class AutoDeliveryHandler {
         return null;
     }
 
+    /**
+     * 读取 JSON 配置中的渠道编码并拼接为逗号分隔字符串
+     */
     private String channelCodesOf(JsonNode config) {
         JsonNode v = config.get("channelCodes");
         if (v == null || v.isNull()) {
@@ -185,6 +200,9 @@ public class AutoDeliveryHandler {
         return v.asText(null);
     }
 
+    /**
+     * 读取 JSON 日期字段（支持时间戳与多种日期格式），缺失时回退默认值
+     */
     private Date dateField(JsonNode node, String field, Date fallback) {
         JsonNode v = node.get(field);
         if (v == null || v.isNull()) {

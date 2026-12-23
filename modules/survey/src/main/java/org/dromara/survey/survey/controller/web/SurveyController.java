@@ -66,14 +66,16 @@ public class SurveyController extends BaseController {
     }
 
     /**
-     * 问卷详情
+     * 问卷详情（含查看版本与题目、逻辑规则）
      *
-     * @param id 问卷ID
+     * @param id        问卷ID
+     * @param versionId 查看版本ID（可选；缺省取生效版本，否则取最新版本）
      */
     @SaCheckPermission("survey:manage:list")
     @GetMapping("/{id}")
-    public R<SurveyDetailVo> detail(@NotNull(message = "问卷ID不能为空") @PathVariable Long id) {
-        SurveyDetailDto detail = surveyService.detail(id);
+    public R<SurveyDetailVo> detail(@NotNull(message = "问卷ID不能为空") @PathVariable Long id,
+                                    @RequestParam(required = false) Long versionId) {
+        SurveyDetailDto detail = surveyService.detail(id, versionId);
         return R.ok(SurveyConverter.toDetailVo(detail));
     }
 

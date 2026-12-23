@@ -13,6 +13,9 @@ import org.springframework.stereotype.Service;
 @Service
 public class SurveyImportBatchServiceImpl extends AbstractCrudService<SurveyImportBatchMapper, SurveyImportBatch, SurveyImportBatchDto> implements ISurveyImportBatchService {
 
+    /**
+     * 构造外部数据导入批次 CRUD 服务
+     */
     public SurveyImportBatchServiceImpl(SurveyImportBatchMapper mapper) {
         super(mapper, SurveyImportBatch.class, SurveyImportBatchDto.class);
     }

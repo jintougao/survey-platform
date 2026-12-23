@@ -47,6 +47,9 @@ public class TicketAutoCreateHandler {
     private final ISurveyTicketService ticketService;
     private final ISysDeptService deptService;
 
+    /**
+     * 答卷提交后事件处理：按 R01 差评规则自动创建整改工单
+     */
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onAnswerSubmitted(AnswerSubmittedEvent event) {
         if (event == null || event.answerId() == null || !Integer.valueOf(1).equals(event.validFlag())) {

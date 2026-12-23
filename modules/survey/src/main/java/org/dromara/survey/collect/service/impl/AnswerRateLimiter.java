@@ -16,16 +16,25 @@ public class AnswerRateLimiter {
 
     private final Map<String, AtomicInteger> counters = new ConcurrentHashMap<>();
 
+    /**
+     * 提交频控校验（IP 20次/分、主体 5次/分与 30次/时）
+     */
     public void checkSubmit(String ip, String subject) {
         check("submit:ip:" + ip, 20, 60_000L, "提交过于频繁，请稍后再试");
         check("submit:subject:" + subject, 5, 60_000L, "提交过于频繁，请稍后再试");
         check("submit:subject:h:" + subject, 30, 3_600_000L, "提交过于频繁，请稍后再试");
     }
 
+    /**
+     * 草稿保存频控校验（主体 30次/分）
+     */
     public void checkDraft(String subject) {
         check("draft:" + subject, 30, 60_000L, "操作过于频繁，请稍后再试");
     }
 
+    /**
+     * 按维度统计固定时间窗内的访问次数，超限时抛出 429 异常
+     */
     private void check(String dimension, int limit, long windowMs, String message) {
         long now = System.currentTimeMillis();
         long windowStart = now - (now % windowMs);

@@ -39,20 +39,32 @@ public class FileUploadHandler implements QuestionHandler {
     private record FileSchema(int minCount, int maxCount, int maxSizeMB, Set<String> accept) {
     }
 
+    /**
+     * 构造文件上传题处理器
+     */
     public FileUploadHandler(QuestionSchemaParser parser) {
         this.parser = parser;
     }
 
+    /**
+     * 题型枚举值
+     */
     @Override
     public int type() {
         return 10;
     }
 
+    /**
+     * 题型元信息
+     */
     @Override
     public QuestionMeta meta() {
         return new QuestionMeta(10, "FILE", "文件上传", AnswerKind.FILE, true);
     }
 
+    /**
+     * 保存题目时的定义校验
+     */
     @Override
     public void validateDefinition(QuestionPayload payload) {
         if (!QuestionSupport.isBlank(payload.options())) {
@@ -67,6 +79,9 @@ public class FileUploadHandler implements QuestionHandler {
         }
     }
 
+    /**
+     * 提交答卷时的答案校验
+     */
     @Override
     public void validateAnswer(QuestionPayload payload, AnswerValue answer) {
         FileSchema schema = schema(payload);
@@ -119,6 +134,9 @@ public class FileUploadHandler implements QuestionHandler {
         }
     }
 
+    /**
+     * 统计
+     */
     @Override
     public QuestionStatVo stat(QuestionPayload payload, List<AnswerValue> answers) {
         long answered = 0;
@@ -143,6 +161,9 @@ public class FileUploadHandler implements QuestionHandler {
         return vo;
     }
 
+    /**
+     * 回显
+     */
     @Override
     public AnswerRenderVo render(QuestionPayload payload, AnswerValue answer, RenderContext ctx) {
         AnswerRenderVo vo = new AnswerRenderVo();
@@ -181,6 +202,9 @@ public class FileUploadHandler implements QuestionHandler {
         return vo;
     }
 
+    /**
+     * 解析并校验文件上传题 schema
+     */
     private FileSchema schema(QuestionPayload payload) {
         JsonNode schema = parser.parse(payload.optionsSchema());
         if (!schema.isObject()) {
@@ -216,6 +240,9 @@ public class FileUploadHandler implements QuestionHandler {
         return new FileSchema(minCount, maxCount, maxSizeMB, accept);
     }
 
+    /**
+     * 读取 schema 整数字段，缺失时返回默认值
+     */
     private int intField(JsonNode node, String field, int defaultValue) {
         if (node.has(field) && !node.get(field).isNull()) {
             if (!node.get(field).isNumber()) {

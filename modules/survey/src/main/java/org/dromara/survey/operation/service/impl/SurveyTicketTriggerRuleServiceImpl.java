@@ -13,6 +13,9 @@ import org.springframework.stereotype.Service;
 @Service
 public class SurveyTicketTriggerRuleServiceImpl extends AbstractCrudService<SurveyTicketTriggerRuleMapper, SurveyTicketTriggerRule, SurveyTicketTriggerRuleDto> implements ISurveyTicketTriggerRuleService {
 
+    /**
+     * 构造工单触发规则 CRUD 服务
+     */
     public SurveyTicketTriggerRuleServiceImpl(SurveyTicketTriggerRuleMapper mapper) {
         super(mapper, SurveyTicketTriggerRule.class, SurveyTicketTriggerRuleDto.class);
     }

@@ -45,6 +45,14 @@ public interface ISurveyVersionService {
     void validateForSubmit(Long versionId);
 
     /**
+     * 版本详情（版本设置 + 全部未删除题目 + 逻辑规则；设计器加载/编辑回显）
+     *
+     * @param versionId 版本ID
+     * @return 版本详情 DTO
+     */
+    SurveyPreviewDto detail(Long versionId);
+
+    /**
      * 版本只读预览（版本设置 + 启用题目 + 逻辑规则）
      *
      * @param versionId 版本ID

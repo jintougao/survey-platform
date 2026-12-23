@@ -16,6 +16,9 @@ import java.util.Set;
  */
 public final class QuestionSupport {
 
+    /**
+     * 私有构造，工具类禁止实例化
+     */
     private QuestionSupport() {
     }
 
@@ -67,6 +70,9 @@ public final class QuestionSupport {
         return items;
     }
 
+    /**
+     * 将选项列表按 key 建立索引
+     */
     public static Map<String, OptionItem> indexByKey(List<OptionItem> items) {
         Map<String, OptionItem> map = new LinkedHashMap<>();
         for (OptionItem item : items) {
@@ -75,6 +81,9 @@ public final class QuestionSupport {
         return map;
     }
 
+    /**
+     * 判断字符串是否为空或空白
+     */
     public static boolean isBlank(String value) {
         return value == null || value.isBlank();
     }

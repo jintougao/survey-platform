@@ -16,17 +16,29 @@ import java.util.List;
  */
 public final class SurveyTemplateConverter {
 
+    /**
+     * 私有构造，工具类禁止实例化
+     */
     private SurveyTemplateConverter() {
     }
 
+    /**
+     * 模板版本设置 VO 转 DTO
+     */
     public static SurveyTemplateVersionDto toVersionSettingsDto(SurveyTemplateVersionVo vo) {
         return vo == null ? null : MapstructUtils.convert(vo, SurveyTemplateVersionDto.class);
     }
 
+    /**
+     * 模板另存新版本入参 VO 转 DTO
+     */
     public static SurveyTemplateVersionCreateDto toCreateDto(SurveyTemplateVersionCreateVo vo) {
         return vo == null ? null : MapstructUtils.convert(vo, SurveyTemplateVersionCreateDto.class);
     }
 
+    /**
+     * 组装模板版本详情 VO（版本设置 + 题目列表）
+     */
     public static SurveyTemplateVersionDetailVo toDetailVo(SurveyTemplateVersionDto version,
                                                            List<SurveyTemplateVersionQuestionDto> questions) {
         if (version == null) {

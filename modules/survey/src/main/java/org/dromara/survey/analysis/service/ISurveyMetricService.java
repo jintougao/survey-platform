@@ -12,14 +12,29 @@ import java.util.Map;
  */
 public interface ISurveyMetricService {
 
+    /**
+     * 分页查询指标口径
+     */
     Page<SurveyMetricDto> page(SurveyMetricDto query, PageQuery pageQuery);
 
+    /**
+     * 查询指标口径详情
+     */
     SurveyMetricDto get(Long id);
 
+    /**
+     * 新增指标口径
+     */
     Long save(SurveyMetricDto dto);
 
+    /**
+     * 修改指标口径
+     */
     void update(SurveyMetricDto dto);
 
+    /**
+     * 删除指标口径
+     */
     void remove(List<Long> ids);
 
     /** 按口径即时重算当前值 */

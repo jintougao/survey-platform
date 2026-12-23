@@ -130,6 +130,7 @@ public class AnswerServiceImpl implements IAnswerService {
 
     // ---------- C 端接口 ----------
 
+    /** 入口解析（链接校验 + 状态） */
     @Override
     public SurveyEntryDto entry(String linkNo) {
         SurveyLink link = linkMapper.selectOne(Wrappers.<SurveyLink>lambdaQuery()
@@ -176,6 +177,7 @@ public class AnswerServiceImpl implements IAnswerService {
         return dto;
     }
 
+    /** 作答页问卷详情 */
     @Override
     public AppSurveyDetailDto detail(Long surveyId, Integer lang) {
         SurveyInfo survey = requirePublishedSurvey(surveyId);
@@ -249,6 +251,7 @@ public class AnswerServiceImpl implements IAnswerService {
         dto.setTexts(grouped);
     }
 
+    /** 指定语言增量文本 */
     @Override
     public List<SurveyTextDto> texts(Long surveyId, Integer lang) {
         SurveyInfo survey = requirePublishedSurvey(surveyId);
@@ -269,6 +272,7 @@ public class AnswerServiceImpl implements IAnswerService {
         return result;
     }
 
+    /** 提交答卷 */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public AnswerSubmitResultDto submit(Long surveyId, AnswerSubmitDto dto, String clientIp) {
@@ -593,6 +597,7 @@ public class AnswerServiceImpl implements IAnswerService {
         return new AnswerSubmitResultDto(entity.getId(), 1, now);
     }
 
+    /** 保存草稿 */
     @Override
     public void saveDraft(Long surveyId, String answersJson, String clientIp) {
         SurveyInfo survey = requirePublishedSurvey(surveyId);
@@ -640,6 +645,7 @@ public class AnswerServiceImpl implements IAnswerService {
         }
     }
 
+    /** 读取草稿（无则返回 null） */
     @Override
     public AnswerDraftDto getDraft(Long surveyId, String clientIp) {
         SurveyInfo survey = requirePublishedSurvey(surveyId);
@@ -669,6 +675,7 @@ public class AnswerServiceImpl implements IAnswerService {
         return dto;
     }
 
+    /** 删除草稿 */
     @Override
     public void deleteDraft(Long surveyId, String clientIp) {
         SurveyInfo survey = requirePublishedSurvey(surveyId);
@@ -683,6 +690,7 @@ public class AnswerServiceImpl implements IAnswerService {
 
     // ---------- 管理端 ----------
 
+    /** 管理端答卷分页 */
     @Override
     public Page<SurveyAnswerDto> page(AnswerQueryDto query, PageQuery pageQuery) {
         LambdaQueryWrapper<SurveyAnswer> lqw = Wrappers.lambdaQuery();
@@ -707,6 +715,7 @@ public class AnswerServiceImpl implements IAnswerService {
         return result;
     }
 
+    /** 回收指标 */
     @Override
     public AnswerMetricsDto metrics(Long surveyId) {
         SurveyInfo survey = surveyInfoMapper.selectById(surveyId);
@@ -742,6 +751,7 @@ public class AnswerServiceImpl implements IAnswerService {
         return dto;
     }
 
+    /** 标记已处理 */
     @Override
     public void markProcessed(Long answerId) {
         SurveyAnswer answer = answerMapper.selectById(answerId);
@@ -755,6 +765,7 @@ public class AnswerServiceImpl implements IAnswerService {
     }
 
 
+    /** 管理端答卷详情（按 handler.render 回显，业务键脱敏） */
     @Override
     public AnswerDetailDto answerDetail(Long answerId, boolean rawBizKey) {
         SurveyAnswer answer = answerMapper.selectById(answerId);
@@ -775,6 +786,7 @@ public class AnswerServiceImpl implements IAnswerService {
         return result;
     }
 
+    /** 原始业务ID（院级管理员，写审计） */
     @Override
     public String rawBizKey(Long answerId) {
         SurveyAnswer answer = answerMapper.selectById(answerId);
@@ -784,6 +796,7 @@ public class AnswerServiceImpl implements IAnswerService {
         return answer.getBizKey();
     }
 
+    /** 导出数据（脱敏、不含 IP） */
     @Override
     public List<AnswerExportDto> exportList(AnswerQueryDto query) {
         List<SurveyAnswer> answers = queryAnswerList(query);
@@ -809,6 +822,7 @@ public class AnswerServiceImpl implements IAnswerService {
         return result;
     }
 
+    /** 回收池统计 */
     @Override
     public PoolStatsDto poolStats(Long surveyId) {
         List<SurveyAnswer> answers = answerMapper.selectList(Wrappers.<SurveyAnswer>lambdaQuery()
@@ -825,6 +839,7 @@ public class AnswerServiceImpl implements IAnswerService {
         return dto;
     }
 
+    /** 我的答卷列表（当前主体） */
     @Override
     public List<SurveyAnswerDto> myAnswers(String clientIp) {
         LoginUser user = currentLoginUser();
@@ -851,6 +866,7 @@ public class AnswerServiceImpl implements IAnswerService {
         return result;
     }
 
+    /** 我的答卷详情（受 allow_view_after_submit 控制） */
     @Override
     public AnswerDetailDto myAnswerDetail(Long answerId, String clientIp) {
         SurveyAnswer answer = answerMapper.selectById(answerId);
@@ -919,6 +935,9 @@ public class AnswerServiceImpl implements IAnswerService {
         return items;
     }
 
+    /**
+     * 按查询条件检索答卷头列表（仅正常状态、未作废）
+     */
     private List<SurveyAnswer> queryAnswerList(AnswerQueryDto query) {
         LambdaQueryWrapper<SurveyAnswer> lqw = Wrappers.lambdaQuery();
         lqw.eq(SurveyAnswer::getEnable, 0).ne(SurveyAnswer::getStatus, 2);
@@ -935,6 +954,9 @@ public class AnswerServiceImpl implements IAnswerService {
         return answerMapper.selectList(lqw);
     }
 
+    /**
+     * 业务标识脱敏（保留首尾各两位，中间以****替代）
+     */
     private String maskBizKey(String value) {
         if (StringUtils.isBlank(value)) {
             return value;
@@ -945,6 +967,9 @@ public class AnswerServiceImpl implements IAnswerService {
         return value.substring(0, 2) + "****" + value.substring(value.length() - 2);
     }
 
+    /**
+     * 姓名脱敏（保留首字，其余以*替代）
+     */
     private String maskName(String name) {
         if (StringUtils.isBlank(name) || name.length() <= 1) {
             return name;
@@ -954,6 +979,9 @@ public class AnswerServiceImpl implements IAnswerService {
 
     // ---------- 内部辅助 ----------
 
+    /**
+     * 获取问卷实体，不存在或已删除时抛出异常
+     */
     private SurveyInfo requirePublishedSurvey(Long surveyId) {
         SurveyInfo survey = surveyInfoMapper.selectById(surveyId);
         if (survey == null || SurveyStatusEnum.DELETED.getCode().equals(survey.getStatus())) {
@@ -962,6 +990,9 @@ public class AnswerServiceImpl implements IAnswerService {
         return survey;
     }
 
+    /**
+     * 获取问卷当前生效版本并校验投放时间窗口
+     */
     private SurveyVersion requireActiveVersion(SurveyInfo survey) {
         if (survey.getActiveVersionId() == null) {
             throw new ServiceException("问卷暂未发布");
@@ -980,6 +1011,9 @@ public class AnswerServiceImpl implements IAnswerService {
         return version;
     }
 
+    /**
+     * 获取当前登录用户，未登录时返回 null
+     */
     private LoginUser currentLoginUser() {
         try {
             return LoginHelper.isLogin() ? LoginHelper.getLoginUser() : null;
@@ -988,6 +1022,9 @@ public class AnswerServiceImpl implements IAnswerService {
         }
     }
 
+    /**
+     * 获取用户显示名（优先昵称，缺失时回退用户名）
+     */
     private String displayName(LoginUser user) {
         if (user == null) {
             return null;
@@ -995,19 +1032,31 @@ public class AnswerServiceImpl implements IAnswerService {
         return StringUtils.isNotBlank(user.getNickname()) ? user.getNickname() : user.getUsername();
     }
 
+    /**
+     * 判断版本是否为完全匿名作答
+     */
     private boolean isAnonymous(SurveyVersion version) {
         return Integer.valueOf(1).equals(version.getAnonymous())
             || (version.getAnonymityLevel() != null && version.getAnonymityLevel() == 1);
     }
 
+    /**
+     * 基于问卷ID与客户端IP派生匿名主体标识（哈希）
+     */
     private String deriveAnonKey(Long surveyId, String clientIp) {
         return sha256Hex(ANON_SALT + ":" + surveyId + ":" + (clientIp == null ? "" : clientIp));
     }
 
+    /**
+     * 计算字符串的 SHA-256 摘要，空值返回 null
+     */
     private String hash(String value) {
         return value == null ? null : sha256Hex(value);
     }
 
+    /**
+     * 计算字符串的 SHA-256 十六进制摘要
+     */
     private String sha256Hex(String value) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
@@ -1022,16 +1071,25 @@ public class AnswerServiceImpl implements IAnswerService {
         }
     }
 
+    /**
+     * 构造草稿唯一键（问卷 + 版本 + 作答主体）
+     */
     private String draftKey(Long surveyId, Long versionId, Long userId, String anonKey, boolean anonymous) {
         String subject = anonymous ? "A:" + anonKey : "U:" + userId;
         return "S:" + surveyId + ":V:" + versionId + ":" + subject;
     }
 
+    /**
+     * 按作答主体删除草稿
+     */
     private void deleteDraftInternal(Long surveyId, Long versionId, Long userId, String anonKey, boolean anonymous) {
         draftMapper.delete(Wrappers.<SurveyAnswerDraft>lambdaQuery()
             .eq(SurveyAnswerDraft::getDraftKey, draftKey(surveyId, versionId, userId, anonKey, anonymous)));
     }
 
+    /**
+     * 解析题目选项 JSON 中的选项键列表
+     */
     private List<String> parseOptionKeys(String optionsJson) {
         List<String> keys = new ArrayList<>();
         JsonNode node = EngineJson.parse(optionsJson);
@@ -1047,6 +1105,9 @@ public class AnswerServiceImpl implements IAnswerService {
         return keys;
     }
 
+    /**
+     * 将作答明细 DTO 转换为引擎作答值
+     */
     private AnswerValue toAnswerValue(AnswerItemDto item) {
         String options = null;
         if (item.getOptions() != null && !item.getOptions().isEmpty()) {
@@ -1060,6 +1121,9 @@ public class AnswerServiceImpl implements IAnswerService {
         return new AnswerValue(options, item.getText(), item.getRatingValue(), json);
     }
 
+    /**
+     * 判断作答值是否非空（任一题型字段有内容）
+     */
     private boolean hasAnswer(AnswerValue answer) {
         if (answer == null) {
             return false;
@@ -1083,6 +1147,9 @@ public class AnswerServiceImpl implements IAnswerService {
         return false;
     }
 
+    /**
+     * 读取选项对应的分值，选项不存在时报错
+     */
     private BigDecimal optionScore(String optionsJson, String key) {
         for (OptionItem item : QuestionSupport.parseOptions(optionsJson, true, true)) {
             if (item.key().equals(key)) {
@@ -1092,6 +1159,9 @@ public class AnswerServiceImpl implements IAnswerService {
         throw new ServiceException("选项不存在: " + key);
     }
 
+    /**
+     * 按限制范围校验业务标识、流水号与批次号的必填与格式
+     */
     private void validateBizKey(SurveyVersion version, AnswerSubmitDto dto) {
         int limitScope = version.getLimitScope() == null ? 1 : version.getLimitScope();
         if (limitScope == 3 && StringUtils.isBlank(dto.getBizKey())) {
@@ -1105,6 +1175,9 @@ public class AnswerServiceImpl implements IAnswerService {
         validateCode(dto.getBatchNo(), "调查批次号");
     }
 
+    /**
+     * 校验业务编码格式（长度不超过64，仅允许字母、数字、下划线、短横线）
+     */
     private void validateCode(String value, String label) {
         if (StringUtils.isBlank(value)) {
             return;
@@ -1114,6 +1187,9 @@ public class AnswerServiceImpl implements IAnswerService {
         }
     }
 
+    /**
+     * 构造一人一次唯一键（按限制策略拼接问卷、版本、批次与主体维度）
+     */
     private String buildUniqueKey(SurveyVersion version, Long surveyId, AnswerSubmitDto dto,
                                   boolean anonymous, Long userId, String anonKey) {
         if (!Integer.valueOf(1).equals(version.getOneResponse())) {
@@ -1142,6 +1218,9 @@ public class AnswerServiceImpl implements IAnswerService {
         return key;
     }
 
+    /**
+     * 解析提交语言（为空或不受支持时回退默认语言）
+     */
     private int resolveSubmitLang(SurveyVersion version, Integer submitLang) {
         int defaultLang = version.getDefaultLang() == null ? 0 : version.getDefaultLang();
         if (submitLang == null) {
@@ -1153,6 +1232,9 @@ public class AnswerServiceImpl implements IAnswerService {
         return defaultLang;
     }
 
+    /**
+     * 将逻辑路径计算结果序列化为 JSON 快照
+     */
     private String buildLogicPathJson(LogicPathResult path) {
         ObjectMapper mapper = JsonUtils.getObjectMapper();
         ObjectNode node = mapper.createObjectNode();
@@ -1166,6 +1248,9 @@ public class AnswerServiceImpl implements IAnswerService {
         return node.toString();
     }
 
+    /**
+     * 加载版本题目列表并拼装题目库内容为 DTO
+     */
     private List<VersionQuestionDto> loadVersionQuestions(SurveyVersion version) {
         List<SurveyVersionQuestion> relations = relationMapper.selectList(
             Wrappers.<SurveyVersionQuestion>lambdaQuery()
@@ -1214,6 +1299,9 @@ public class AnswerServiceImpl implements IAnswerService {
         return result;
     }
 
+    /**
+     * 加载版本逻辑规则并转为 DTO 列表
+     */
     private List<LogicRuleDto> loadLogicRules(Long versionId) {
         List<LogicRuleDto> rules = new ArrayList<>();
         for (SurveyLogicRule rule : logicRuleMapper.selectList(Wrappers.<SurveyLogicRule>lambdaQuery()
@@ -1239,6 +1327,9 @@ public class AnswerServiceImpl implements IAnswerService {
         return rules;
     }
 
+    /**
+     * 答卷实体转 DTO
+     */
     private SurveyAnswerDto toDto(SurveyAnswer entity) {
         SurveyAnswerDto dto = new SurveyAnswerDto();
         dto.setId(entity.getId());

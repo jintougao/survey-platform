@@ -35,6 +35,9 @@ public class WorkbenchServiceImpl implements IWorkbenchService {
     private final ISurveyApprovalService approvalService;
     private final ISurveyAnalysisService analysisService;
 
+    /**
+     * 查询工作台概览统计
+     */
     @Override
     public Map<String, Object> overview() {
         Map<String, Object> result = new LinkedHashMap<>();
@@ -58,6 +61,9 @@ public class WorkbenchServiceImpl implements IWorkbenchService {
         return result;
     }
 
+    /**
+     * 查询最近更新的问卷（含回收进度）
+     */
     @Override
     public List<Map<String, Object>> recentSurveys() {
         List<SurveyInfo> surveys = surveyInfoMapper.selectList(Wrappers.<SurveyInfo>lambdaQuery()
@@ -86,6 +92,9 @@ public class WorkbenchServiceImpl implements IWorkbenchService {
         return result;
     }
 
+    /**
+     * 查询当前用户待办汇总
+     */
     @Override
     public Map<String, Object> todos() {
         Map<String, Object> result = new LinkedHashMap<>();
@@ -121,6 +130,9 @@ public class WorkbenchServiceImpl implements IWorkbenchService {
         return result;
     }
 
+    /**
+     * 统计计数空值归一化为 0
+     */
     private long count(Long value) {
         return value == null ? 0L : value;
     }

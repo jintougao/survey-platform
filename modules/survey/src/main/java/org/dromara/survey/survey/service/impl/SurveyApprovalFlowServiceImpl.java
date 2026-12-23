@@ -26,6 +26,9 @@ public class SurveyApprovalFlowServiceImpl implements ISurveyApprovalFlowService
 
     private final SurveyApprovalFlowMapper baseMapper;
 
+    /**
+     * 分页查询审批流程设置（排除已删除）
+     */
     @Override
     public Page<ApprovalFlowDto> page(ApprovalFlowDto query, PageQuery pageQuery) {
         LambdaQueryWrapper<SurveyApprovalFlow> lqw = Wrappers.lambdaQuery();
@@ -42,6 +45,9 @@ public class SurveyApprovalFlowServiceImpl implements ISurveyApprovalFlowService
         return result;
     }
 
+    /**
+     * 新建审批流程设置（校验审批人配置与科室唯一性）
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void create(ApprovalFlowDto dto) {
@@ -59,6 +65,9 @@ public class SurveyApprovalFlowServiceImpl implements ISurveyApprovalFlowService
         baseMapper.insert(entity);
     }
 
+    /**
+     * 修改审批流程设置
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void update(ApprovalFlowDto dto) {
@@ -76,6 +85,9 @@ public class SurveyApprovalFlowServiceImpl implements ISurveyApprovalFlowService
         baseMapper.updateById(entity);
     }
 
+    /**
+     * 逻辑删除审批流程设置
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void delete(List<Long> ids) {
@@ -93,6 +105,9 @@ public class SurveyApprovalFlowServiceImpl implements ISurveyApprovalFlowService
         }
     }
 
+    /**
+     * 校验审批流程配置（审批人类型与取值必填）
+     */
     private void validate(ApprovalFlowDto dto) {
         if (dto == null) {
             throw new ServiceException("审批流程不能为空");
@@ -111,6 +126,9 @@ public class SurveyApprovalFlowServiceImpl implements ISurveyApprovalFlowService
         }
     }
 
+    /**
+     * 校验指定科室未配置其他有效审批流程
+     */
     private void checkDeptUnique(Long deptId, Long excludeId) {
         if (deptId == null) {
             return;
@@ -126,6 +144,9 @@ public class SurveyApprovalFlowServiceImpl implements ISurveyApprovalFlowService
         }
     }
 
+    /**
+     * 将 DTO 字段写入审批流程实体
+     */
     private void apply(SurveyApprovalFlow entity, ApprovalFlowDto dto) {
         entity.setDeptId(dto.getDeptId());
         entity.setDeptName(dto.getDeptName());
@@ -144,6 +165,9 @@ public class SurveyApprovalFlowServiceImpl implements ISurveyApprovalFlowService
         }
     }
 
+    /**
+     * 审批流程实体转 DTO
+     */
     private ApprovalFlowDto toDto(SurveyApprovalFlow entity) {
         ApprovalFlowDto dto = new ApprovalFlowDto();
         dto.setId(entity.getId());

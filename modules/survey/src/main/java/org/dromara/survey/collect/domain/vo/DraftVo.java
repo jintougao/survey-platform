@@ -11,7 +11,16 @@ import java.util.Date;
 public class DraftVo implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
+    /**
+     * 草稿作答内容 JSON
+     */
     private JsonNode answers;
+    /**
+     * 草稿最近保存时间
+     */
     private Date updateTime;
+    /**
+     * 草稿过期时间
+     */
     private Date expireTime;
 }

@@ -63,22 +63,29 @@ public class SurveyDesignServiceImpl implements ISurveyDesignService {
         if (dto == null) {
             throw new ServiceException("问卷信息不能为空");
         }
+        // 解析模板快照（未传模板版本时返回 null）
         SurveyTemplateSnapshotDto snapshot = surveyTemplateService.resolveSnapshot(dto.getTemplateVersionId());
+        // 创建问卷基础信息并记录来源模板
         SurveyDto survey = surveyService.createBasic(dto,
             snapshot == null ? null : snapshot.getTemplateId(),
             snapshot == null ? null : snapshot.getTemplateVersionNo());
 
+        // 创建 V1 草稿版本（应用默认设置与模板布局）
         SurveyVersionDto version = surveyVersionService.createDraft(buildInitialVersionSpec(survey, dto, snapshot));
         if (snapshot != null) {
+            // 复制模板题目与逻辑规则（按新旧关系行 ID 重映射）
             Map<Long, Long> relationIdMap = surveyQuestionService.copyTemplateQuestions(
                 snapshot.getQuestions(), survey.getId(), version.getId(), version.getVersionNo());
             surveyQuestionService.copyTemplateLogicRules(snapshot.getLogicRules(), survey.getId(),
                 version.getId(), version.getVersionNo(), relationIdMap);
         }
+        // 追加批量初始题目
         surveyQuestionService.appendInitialQuestions(version.getId(), dto.getQuestions());
 
+        // 刷新版本题目数冗余
         int questionCount = (int) surveyQuestionService.countEnabledQuestions(version.getId());
         surveyVersionService.updateQuestionCount(version.getId(), questionCount);
+        // 模板或初始题目存在时，校验版本语言集合译文完整性
         if (snapshot != null || (dto.getQuestions() != null && !dto.getQuestions().isEmpty())) {
             surveyTextService.assertTranslationsComplete(version.getId(), version.getSupportLangs());
         }
@@ -103,6 +110,7 @@ public class SurveyDesignServiceImpl implements ISurveyDesignService {
         }
         SurveyTemplateVersionDto version = surveyTemplateService.getVersion(dto.getTemplateVersionId());
         SurveyTemplateDto template = surveyTemplateService.get(version.getTemplateId());
+        // 读取模板版本与模板并回填问卷入参（显式传参优先，未传回退模板默认设置）
         SurveySaveDto saveDto = new SurveySaveDto();
         saveDto.setTitle(StringUtils.isNotBlank(dto.getTitle()) ? dto.getTitle() : version.getTitle());
         saveDto.setDeptId(dto.getDeptId());
@@ -116,6 +124,7 @@ public class SurveyDesignServiceImpl implements ISurveyDesignService {
         saveDto.setBizKeyType(dto.getBizKeyType() != null ? dto.getBizKeyType() : version.getBizKeyType());
         saveDto.setDescription(template.getDescription());
         saveDto.setTemplateVersionId(dto.getTemplateVersionId());
+        // 复用新建问卷流程（含模板快照题目/规则复制）
         return createSurvey(saveDto);
     }
 
@@ -124,6 +133,7 @@ public class SurveyDesignServiceImpl implements ISurveyDesignService {
      */
     private SurveyVersionDto buildInitialVersionSpec(SurveyDto survey, SurveySaveDto dto,
                                                      SurveyTemplateSnapshotDto snapshot) {
+        // 版本号固定为 1，默认设置按新建版本基线填充
         SurveyVersionDto spec = new SurveyVersionDto();
         spec.setSurveyId(survey.getId());
         spec.setVersionNo(1);
@@ -152,6 +162,7 @@ public class SurveyDesignServiceImpl implements ISurveyDesignService {
         spec.setAutoDispatch(0);
         spec.setDefaultLang(dto.getDefaultLang() == null ? SurveyLangEnum.ZH_CN.getCode() : dto.getDefaultLang());
         spec.setSupportLangs(dto.getSupportLangs());
+        // 模板布局随版本初始化
         if (snapshot != null && snapshot.getLayoutJson() != null) {
             spec.setLayoutJson(snapshot.getLayoutJson());
         }
@@ -178,6 +189,7 @@ public class SurveyDesignServiceImpl implements ISurveyDesignService {
      * 组装版本设计详情（版本 + 问卷 + 题目 + 逻辑规则 + 全部翻译）
      */
     private SurveyPreviewDto buildPreview(SurveyVersionDto version, boolean includeDisabled) {
+        // includeDisabled=true 为设计器回显（含停用题），false 为只读预览（仅启用题）
         SurveyPreviewDto preview = new SurveyPreviewDto();
         preview.setVersion(version);
         preview.setSurvey(surveyService.getBasic(version.getSurveyId()));
@@ -197,12 +209,14 @@ public class SurveyDesignServiceImpl implements ISurveyDesignService {
             return new ArrayList<>();
         }
         SurveyDto survey = surveyService.getBasic(surveyId);
+        // 按版本归并最近一次审批人/审批时间
         Map<Long, VersionApprovalBriefDto> briefs = new HashMap<>();
         for (VersionApprovalBriefDto brief : surveyApprovalService.listLatestApprovalBriefs(surveyId)) {
             if (brief.getVersionId() != null) {
                 briefs.put(brief.getVersionId(), brief);
             }
         }
+        // 组装历史版本：是否当前生效版本 + 题目/逻辑规则
         List<SurveyVersionHistoryDto> result = new ArrayList<>(versions.size());
         for (SurveyVersionDto version : versions) {
             SurveyVersionHistoryDto dto = new SurveyVersionHistoryDto();
@@ -254,11 +268,13 @@ public class SurveyDesignServiceImpl implements ISurveyDesignService {
     public SurveyCreateResultDto saveDesign(Long surveyId, Long sourceVersionId, SurveyDesignSaveDto dto) {
         SurveyDesignSaveDto save = dto == null ? new SurveyDesignSaveDto() : dto;
         SurveyDto survey = surveyService.getBasic(surveyId);
+        // 已删除问卷不可保存设计
         if (SurveyStatusEnum.DELETED.getCode().equals(survey.getStatus())) {
             throw new ServiceException("问卷不存在");
         }
 
         // 1. 新建或更新草稿版本
+        // 打开草稿/驳回版本（待审批时阻断），失败直接返回
         SurveyCreateResultDto result = openDraftVersion(survey, sourceVersionId);
         if (Boolean.FALSE.equals(result.getSuccess())) {
             return result;
@@ -301,6 +317,7 @@ public class SurveyDesignServiceImpl implements ISurveyDesignService {
      */
     private void applyVersionSettings(SurveyVersionUpdateDto dto) {
         SurveyVersionDto updated = surveyVersionService.update(dto);
+        // 版本设置更新后，标题变更时同步回写问卷主表标题
         if (dto != null && dto.getTitle() != null
             && updated != null && updated.getSurveyId() != null) {
             surveyService.updateTitle(updated.getSurveyId(), updated.getTitle());
@@ -323,6 +340,7 @@ public class SurveyDesignServiceImpl implements ISurveyDesignService {
             }
         }
         if (draft != null) {
+            // 指定了不同的源版本：按源版本重置草稿内容
             if (sourceVersionId != null && !draft.getId().equals(sourceVersionId)) {
                 resetDraftFromSource(surveyId, draft, requireSourceVersion(versions, sourceVersionId));
             }
@@ -342,6 +360,7 @@ public class SurveyDesignServiceImpl implements ISurveyDesignService {
         // 存在已驳回版本：编辑该版本后重新提交审批（沿用同一版本，版本号不变，仅审批轮次递增）
         for (SurveyVersionDto version : versions) {
             if (VersionStatusEnum.REJECTED.getCode().equals(version.getStatus())) {
+                // 指定了不同的源版本：按源版本重置已驳回版本内容
                 if (sourceVersionId != null && !version.getId().equals(sourceVersionId)) {
                     resetDraftFromSource(surveyId, version, requireSourceVersion(versions, sourceVersionId));
                 }
@@ -351,6 +370,7 @@ public class SurveyDesignServiceImpl implements ISurveyDesignService {
             }
         }
 
+        // 无草稿/待审批/已驳回版本：基于源版本（或最新版本）新建下一版本草稿
         SurveyVersionDto source;
         if (sourceVersionId != null) {
             source = requireSourceVersion(versions, sourceVersionId);
@@ -358,6 +378,7 @@ public class SurveyDesignServiceImpl implements ISurveyDesignService {
             source = versions.isEmpty() ? null : versions.get(0);
         }
 
+        // 版本号在问卷已创建最大版本号上递增
         int nextVersionNo = (survey.getLatestVersionNo() == null ? 0 : survey.getLatestVersionNo()) + 1;
         SurveyVersionDto draftSpec = new SurveyVersionDto();
         if (source != null) {
@@ -392,8 +413,10 @@ public class SurveyDesignServiceImpl implements ISurveyDesignService {
 
         SurveyVersionDto created = surveyVersionService.createDraft(draftSpec);
         if (source != null) {
+            // 复制源版本题目/逻辑规则/文案
             copyVersionContent(surveyId, source, created);
         }
+        // 同步新版本题目数与问卷最新版本号
         int enabledCount = (int) surveyQuestionService.countEnabledQuestions(created.getId());
         surveyVersionService.updateQuestionCount(created.getId(), enabledCount);
         surveyService.updateLatestVersionNo(surveyId, nextVersionNo);
@@ -407,6 +430,7 @@ public class SurveyDesignServiceImpl implements ISurveyDesignService {
      * 按源版本重置草稿内容（题目关系、逻辑规则、版本级文案、版本设置）
      */
     private void resetDraftFromSource(Long surveyId, SurveyVersionDto draft, SurveyVersionDto source) {
+        // 先清空草稿现有题目关系/逻辑规则/版本文案，再从源版本复制并回写题量
         surveyQuestionService.clearVersionRelations(draft.getId());
         surveyQuestionService.clearLogicRules(draft.getId());
         surveyTextService.clearVersionTexts(draft.getId());
@@ -420,6 +444,7 @@ public class SurveyDesignServiceImpl implements ISurveyDesignService {
      * 复制源版本设计内容到目标版本（题目关系 → 逻辑规则 → 版本级文案）
      */
     private void copyVersionContent(Long surveyId, SurveyVersionDto source, SurveyVersionDto target) {
+        // 题目关系复制产生的新旧关系行 ID 映射供逻辑规则与文案重映射使用
         Map<Long, Long> relationIdMap = surveyQuestionService.copyVersionRelations(
             source.getId(), target.getId(), surveyId, target.getVersionNo());
         surveyQuestionService.copyLogicRules(source.getId(), target.getId(), surveyId, target.getVersionNo(), relationIdMap);

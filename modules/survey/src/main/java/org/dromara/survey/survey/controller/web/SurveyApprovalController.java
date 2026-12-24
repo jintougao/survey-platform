@@ -103,15 +103,12 @@ public class SurveyApprovalController extends BaseController {
         return R.ok(ApprovalConverter.toVoList(approvalService.listByVersion(versionId)));
     }
 
-    /**
-     * 审批数据统计：待我处理数 / 我已处理数 / 全部审批中数 / 全部审批通过数
-     * <p>支持查询参数 createTimeStart / createTimeEnd 按创建时间过滤（任务按 survey_approval_task.create_time，审批实例按 survey_approval.create_time）。</p>
-     */
-    @SaCheckPermission("survey:approval:list")
+    //审批数据统计：待我处理数 / 我已处理数 / 全部审批中数 / 全部审批通过数
+    /*@SaCheckPermission("survey:approval:list")
     @GetMapping("/statistics")
     public R<ApprovalStatVo> statistics(@Validated ApprovalStatQueryVo query) {
         return R.ok(ApprovalConverter.toStatVo(approvalService.statistics(ApprovalConverter.toStatQueryDto(query))));
-    }
+    }*/
 
     /**
      * 审批待办 / 已办 / 所有审批记录分页查询

@@ -72,6 +72,7 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
             throw new ServiceException("题目参数不能为空");
         }
         SurveyVersionDto version = surveyVersionService.getEditableVersion(versionId);
+        // id 为空新增，非空修改/排序，最后同步版本题目数
         QuestionSaveResultDto result = dto.getId() == null ? add(version, dto) : update(version, dto);
         syncVersionQuestionCount(versionId);
         return result;
@@ -88,6 +89,7 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
         }
         SurveyVersionDto version = surveyVersionService.getEditableVersion(versionId);
         List<QuestionSaveResultDto> results = new ArrayList<>();
+        // 批量处理题目：预扫描现有最大题号，新题未传题号时顺延分配
         if (dto.getQuestions() != null) {
             int maxNo = maxQuestionNo(versionId);
             for (QuestionSaveDto question : dto.getQuestions()) {
@@ -95,6 +97,7 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
                     maxNo = Math.max(maxNo, question.getQuestionNo());
                 }
             }
+            // 逐题新增或更新，保持入参顺序
             for (int i = 0; i < dto.getQuestions().size(); i++) {
                 QuestionSaveDto question = dto.getQuestions().get(i);
                 int order = i + 1;
@@ -116,9 +119,11 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
                 }
                 results.add(saved);
             }
+            // 题目有变更时同步版本题目数
             syncVersionQuestionCount(versionId);
         }
         Integer logicRuleCount = null;
+        // 逻辑规则按题号解析题目引用后全量保存
         if (dto.getLogicRules() != null) {
             List<LogicRuleSaveDto> resolved = resolveLogicRulesByQuestionNo(versionId, dto.getLogicRules());
             saveLogicRules(versionId, resolved);
@@ -148,12 +153,15 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
         checkQuestionNoUnique(versionId, dto.getQuestionNo(), null);
         checkQuestionCodeUnique(versionId, dto.getQuestionCode(), null);
 
+        // questionId 非空表示直接复用题目库已有题目，否则新建题目内容
         boolean referenceExisting = dto.getQuestionId() != null;
         Long questionId = resolveQuestionContent(null, dto);
 
+        // 校验 rule_json 中引用的题号与题型是否合法
         Map<Integer, Integer> typeByNo = loadQuestionNoTypeMap(versionId, null);
         QuestionRuleJsonValidator.validate(dto.getRuleJson(), dto.getQuestionNo(), typeByNo);
 
+        // 构建版本题目关系行并落库
         SurveyVersionQuestion relation = buildRelation(version, dto, questionId, dto.getQuestionNo());
         SurveyAuditHelper.fillCreate(relation);
         versionQuestionMapper.insert(relation);
@@ -183,6 +191,7 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
             throw new ServiceException("版本题目ID不能为空");
         }
         SurveyVersionQuestion relation = versionQuestionMapper.selectById(dto.getId());
+        // 校验关系行存在且属于当前版本、未删除
         if (relation == null || !versionId.equals(relation.getVersionId())
             || QuestionEnableEnum.DELETED.getCode().equals(relation.getEnable())) {
             throw new ServiceException("题目不存在");
@@ -193,11 +202,13 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
             throw new ServiceException("题目序号必须为正整数");
         }
         Integer previousQuestionNo = relation.getQuestionNo();
+        // 题号/码号唯一校验（排除自身）
         checkQuestionNoUnique(versionId, finalQuestionNo, relation.getId());
         String finalQuestionCode = dto.getQuestionCode() != null
             ? QuestionSaveSupport.trimToNull(dto.getQuestionCode()) : relation.getQuestionCode();
         checkQuestionCodeUnique(versionId, finalQuestionCode, relation.getId());
 
+        // rule_json 校验：未传时沿用原配置
         Map<Integer, Integer> typeByNo = loadQuestionNoTypeMap(versionId, relation.getId());
         var effectiveRuleJson = dto.getRuleJson() != null ? dto.getRuleJson() : JsonSupport.parse(relation.getRuleJson());
         QuestionRuleJsonValidator.validate(effectiveRuleJson, finalQuestionNo, typeByNo);
@@ -243,6 +254,7 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
         relation.setQuestionId(finalQuestionId);
         SurveyAuditHelper.fillUpdate(relation);
         versionQuestionMapper.updateById(relation);
+        // 题号变更后同步逻辑规则中的冗余题号快照
         if (!Objects.equals(previousQuestionNo, finalQuestionNo)) {
             syncLogicRuleQuestionNo(versionId, relation.getId(), finalQuestionNo);
         }
@@ -272,6 +284,7 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
         if (relations.isEmpty()) {
             return;
         }
+        // 仅软删关系行（enable=9），并收集待回收的题目库行 ID
         Set<Long> deletedIds = new LinkedHashSet<>();
         Set<Long> deletedQuestionIds = new LinkedHashSet<>();
         for (SurveyVersionQuestion relation : relations) {
@@ -289,6 +302,7 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
         // 重新计算剩余题目的 logic_flag
         refreshLogicFlags(versionId);
         syncVersionQuestionCount(versionId);
+        // 回收失去全部有效引用的题目库行及译文
         cowSupport.deleteUnreferencedQuestions(deletedQuestionIds);
     }
 
@@ -299,6 +313,7 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
     @Transactional(rollbackFor = Exception.class)
     public Map<Long, Long> copyVersionRelations(Long sourceVersionId, Long targetVersionId, Long surveyId,
                                                 Integer targetVersionNo) {
+        // 读取源版本未删除关系行（按排序与题号升序），共享 question_id
         List<SurveyVersionQuestion> sourceRelations = versionQuestionMapper.selectList(
             Wrappers.<SurveyVersionQuestion>lambdaQuery()
                 .eq(SurveyVersionQuestion::getVersionId, sourceVersionId)
@@ -306,6 +321,7 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
                 .orderByAsc(SurveyVersionQuestion::getSortOrder)
                 .orderByAsc(SurveyVersionQuestion::getQuestionNo));
         Map<Long, Long> relationIdMap = new HashMap<>();
+        // 重置主键与归属版本后插入，并记录旧关系ID → 新关系ID 映射
         for (SurveyVersionQuestion sourceRel : sourceRelations) {
             SurveyVersionQuestion copied = new SurveyVersionQuestion();
             org.springframework.beans.BeanUtils.copyProperties(sourceRel, copied);
@@ -326,6 +342,7 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void clearVersionRelations(Long versionId) {
+        // 先收集题目库 ID，物理删除版本全部关系行后回收孤立题目
         List<Long> questionIds = new ArrayList<>();
         for (SurveyVersionQuestion relation : versionQuestionMapper.selectList(
             Wrappers.<SurveyVersionQuestion>lambdaQuery()
@@ -371,6 +388,7 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
      * 批量保存规则：按 questionNo 解析未传题目ID的新增题目引用
      */
     private List<LogicRuleSaveDto> resolveLogicRulesByQuestionNo(Long versionId, List<LogicRuleSaveDto> rules) {
+        // 构建 questionNo → 关系行ID 映射，补齐规则入参中缺失的题目引用
         List<SurveyVersionQuestion> relations = versionQuestionMapper.selectList(
             Wrappers.<SurveyVersionQuestion>lambdaQuery()
                 .eq(SurveyVersionQuestion::getVersionId, versionId)
@@ -529,6 +547,7 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
      * 按版本逻辑规则刷新涉及题目的逻辑标识
      */
     private void refreshLogicFlags(Long versionId) {
+        // 先全部清零，再按现存逻辑规则涉及题目置 1
         versionQuestionMapper.update(null, Wrappers.<SurveyVersionQuestion>lambdaUpdate()
             .set(SurveyVersionQuestion::getLogicFlag, 0)
             .eq(SurveyVersionQuestion::getVersionId, versionId));
@@ -576,6 +595,7 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
     @Override
     public List<VersionQuestionDto> listVersionQuestions(Long versionId, boolean includeDisabled) {
         surveyVersionService.getVersion(versionId);
+        // includeDisabled=true 含停用题（排除已删除），false 仅启用题
         var query = Wrappers.<SurveyVersionQuestion>lambdaQuery()
             .eq(SurveyVersionQuestion::getVersionId, versionId)
             .orderByAsc(SurveyVersionQuestion::getQuestionNo);
@@ -585,6 +605,7 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
             query.eq(SurveyVersionQuestion::getEnable, QuestionEnableEnum.ENABLED.getCode());
         }
         List<SurveyVersionQuestion> relations = versionQuestionMapper.selectList(query);
+        // 批量加载题目库内容后与关系行合并
         Map<Long, Question> questionMap = new HashMap<>();
         if (!relations.isEmpty()) {
             Set<Long> ids = new HashSet<>();
@@ -615,6 +636,7 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
             return null;
         }
         if (onlyEnabled && !QuestionEnableEnum.ENABLED.getCode().equals(relation.getEnable())) {
+            // onlyEnabled=true 时停用/删除题目视为不存在
             return null;
         }
         Question question = questionMapper.selectById(relation.getQuestionId());
@@ -730,6 +752,7 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
      * §5.16 逻辑规则配置态校验并构建规则实体（保存与提交审批共用）
      */
     private RuleBuildResult validateAndBuildRules(SurveyVersionDto version, List<LogicRuleSaveDto> ruleList) {
+        // 加载版本关系行与题目库内容，复用统一配置态校验并产出待落库实体
         Long versionId = version.getId();
         List<SurveyVersionQuestion> relations = versionQuestionMapper.selectList(
             Wrappers.<SurveyVersionQuestion>lambdaQuery()
@@ -781,6 +804,7 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
                                Integer targetVersionNo, Map<Long, Long> relationIdMap) {
         List<SurveyLogicRule> sourceRules = logicRuleMapper.selectList(
             Wrappers.<SurveyLogicRule>lambdaQuery().eq(SurveyLogicRule::getVersionId, sourceVersionId));
+        // 复制源版本规则并按关系行ID映射重绑题目引用；映射缺失时阻断复制
         for (SurveyLogicRule sourceRule : sourceRules) {
             Long newSrc = relationIdMap.get(sourceRule.getSrcQuestionId());
             if (newSrc == null) {
@@ -861,6 +885,7 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
             dto.setJumpEndFlag(rule.getJumpEndFlag());
             ruleList.add(dto);
         }
+        // 以只读方式复跑保存期同一套规则校验，确保提交配置有效
         validateAndBuildRules(version, ruleList);
     }
 
@@ -876,6 +901,7 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
         if (questions == null) {
             return relationIdMap;
         }
+        // 逐题克隆题目库行并插入版本关系行（默认启用）
         for (SurveyTemplateVersionQuestionDto tq : questions) {
             // 克隆题目库行：问卷与模板仅通过模板ID（source_template_id）管理，后续问卷增删改题目不影响模板
             Long clonedQuestionId = cowSupport.forkQuestion(tq.getQuestionId());
@@ -946,6 +972,7 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
             SurveyAuditHelper.fillCreate(copied);
             logicRuleMapper.insert(copied);
         }
+        // 统一回写受影响关系行的 logic_flag=1
         if (!affected.isEmpty()) {
             versionQuestionMapper.update(null, Wrappers.<SurveyVersionQuestion>lambdaUpdate()
                 .set(SurveyVersionQuestion::getLogicFlag, 1)
@@ -963,6 +990,7 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
         if (questions == null || questions.isEmpty()) {
             return;
         }
+        // 逐题补全缺省题号并复用单题保存（含全部校验）
         int maxNo = maxQuestionNo(versionId);
         for (int i = 0; i < questions.size(); i++) {
             QuestionSaveDto question = questions.get(i);
@@ -980,6 +1008,7 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
             try {
                 saveOrUpdate(versionId, question);
             } catch (ServiceException e) {
+                // 补充题序上下文便于定位非法题目
                 throw new ServiceException("第" + order + "个初始题目：" + e.getMessage());
             }
         }
@@ -991,6 +1020,7 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void deleteBySurvey(Long surveyId) {
+        // 收集题目库 IDs 后清除问卷下全部关系行与逻辑规则，最后回收孤立题目
         List<Long> questionIds = new ArrayList<>();
         for (SurveyVersionQuestion relation : versionQuestionMapper.selectList(
             Wrappers.<SurveyVersionQuestion>lambdaQuery()
@@ -1036,6 +1066,7 @@ public class SurveyQuestionServiceImpl implements ISurveyQuestionService {
             throw new ServiceException("题目内容不存在");
         }
         Long finalQuestionId = existingQuestion.getId();
+        // 内容字段有变更时：引用计数 ≤1 原地更新，否则写时复制
         if (QuestionSaveSupport.hasContentField(dto)) {
             QuestionSaveDto candidate = QuestionSaveSupport.buildCandidate(existingQuestion, dto);
             questionDefinitionValidator.validateAndNormalize(candidate);

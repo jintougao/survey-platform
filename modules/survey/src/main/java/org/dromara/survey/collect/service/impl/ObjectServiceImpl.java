@@ -50,6 +50,7 @@ public class ObjectServiceImpl implements IObjectService {
      */
     private LambdaQueryWrapper<SurveyPatient> buildQueryWrapper(SurveyPatientDto query) {
         LambdaQueryWrapper<SurveyPatient> lqw = Wrappers.lambdaQuery();
+        // 动态拼接非空查询条件，默认按主键倒序
         if (query != null) {
             lqw.eq(query.getId() != null, SurveyPatient::getId, query.getId());
             lqw.like(StringUtils.isNotBlank(query.getPatientNo()), SurveyPatient::getPatientNo, query.getPatientNo());
@@ -87,9 +88,11 @@ public class ObjectServiceImpl implements IObjectService {
         if (patient == null) {
             throw new ServiceException("患者档案不存在");
         }
+        // 档案未关联用户时无历史答卷可查
         if (patient.getUserId() == null) {
             return List.of();
         }
+        // 仅取正常状态（status=1）且未删除（enable=0）的答卷，按提交时间倒序
         List<SurveyAnswerDto> result = new ArrayList<>();
         answerMapper.selectList(Wrappers.<org.dromara.survey.collect.domain.SurveyAnswer>lambdaQuery()
             .eq(org.dromara.survey.collect.domain.SurveyAnswer::getUserId, patient.getUserId())
@@ -113,6 +116,7 @@ public class ObjectServiceImpl implements IObjectService {
      */
     private LambdaQueryWrapper<SurveyEmployee> buildQueryWrapper(SurveyEmployeeDto query) {
         LambdaQueryWrapper<SurveyEmployee> lqw = Wrappers.lambdaQuery();
+        // 动态拼接非空查询条件，按科室与工号升序
         if (query != null) {
             lqw.eq(query.getId() != null, SurveyEmployee::getId, query.getId());
             lqw.like(StringUtils.isNotBlank(query.getEmpNo()), SurveyEmployee::getEmpNo, query.getEmpNo());
@@ -140,6 +144,7 @@ public class ObjectServiceImpl implements IObjectService {
             throw new ServiceException("员工档案不存在");
         }
         List<SurveyAnswerDto> result = new ArrayList<>();
+        // 按员工所在科室关联历史答卷（仅正常状态、未删除）
         answerMapper.selectList(Wrappers.<org.dromara.survey.collect.domain.SurveyAnswer>lambdaQuery()
             .eq(org.dromara.survey.collect.domain.SurveyAnswer::getEnable, 0)
             .eq(org.dromara.survey.collect.domain.SurveyAnswer::getStatus, 1)
@@ -163,6 +168,7 @@ public class ObjectServiceImpl implements IObjectService {
         }
         Date now = new Date();
         Long userId = LoginHelper.getUserId();
+        // 逐行解析：忽略空行与表头行，兼容中英文逗号及制表符分隔
         for (String line : content.split("\\r?\\n")) {
             String trimmed = line.trim();
             if (trimmed.isEmpty() || trimmed.startsWith("工号")) {
@@ -170,11 +176,13 @@ public class ObjectServiceImpl implements IObjectService {
             }
             result.setTotal(result.getTotal() + 1);
             String[] parts = trimmed.split("[,，\\t]+");
+            // 至少包含工号与姓名，否则记为跳过
             if (parts.length < 2 || StringUtils.isBlank(parts[0])) {
                 result.setSkipped(result.getSkipped() + 1);
                 continue;
             }
             String empNo = parts[0].trim();
+            // 按工号查找已有档案：存在则更新，不存在则新增
             SurveyEmployee exist = employeeMapper.selectOne(Wrappers.<SurveyEmployee>lambdaQuery()
                 .eq(SurveyEmployee::getEmpNo, empNo).last("limit 1"));
             SurveyEmployee entity = exist == null ? new SurveyEmployee() : exist;
@@ -188,6 +196,7 @@ public class ObjectServiceImpl implements IObjectService {
             entity.setUpdater(userId);
             entity.setUpdateTime(now);
             if (exist == null) {
+                // 新增档案：默认启用状态、答卷数清零并记录创建人
                 entity.setStatus(0);
                 entity.setAnswerCount(0);
                 entity.setCreator(userId);

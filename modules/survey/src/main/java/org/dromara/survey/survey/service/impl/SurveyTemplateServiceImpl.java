@@ -66,6 +66,7 @@ public class SurveyTemplateServiceImpl implements ISurveyTemplateService {
      */
     private LambdaQueryWrapper<SurveyTemplate> buildQueryWrapper(SurveyTemplateDto query) {
         LambdaQueryWrapper<SurveyTemplate> lqw = Wrappers.lambdaQuery();
+        // 排除逻辑删除（status=9）
         lqw.ne(SurveyTemplate::getStatus, 9);
         if (query != null) {
             lqw.eq(query.getId() != null, SurveyTemplate::getId, query.getId());
@@ -111,6 +112,7 @@ public class SurveyTemplateServiceImpl implements ISurveyTemplateService {
         }
         Date now = new Date();
         Long userId = LoginHelper.getUserId();
+        // 创建模板主记录（默认启用，V1 版本号）
         SurveyTemplate templateDto = MapstructUtils.convert(dto, SurveyTemplate.class);
         templateDto.setId(null);
         templateDto.setStatus(1);
@@ -125,6 +127,7 @@ public class SurveyTemplateServiceImpl implements ISurveyTemplateService {
         templateDto.setUpdateTime(now);
         templateMapper.insert(templateDto);
 
+        // 初始化 V1 启用版本并回写模板生效版本指针
         SurveyTemplateVersion version = new SurveyTemplateVersion();
         version.setTemplateId(templateDto.getId());
         version.setVersionNo(1);
@@ -189,9 +192,11 @@ public class SurveyTemplateServiceImpl implements ISurveyTemplateService {
         for (Long id : ids) {
             SurveyTemplate template = requireTemplate(id);
             long referenced = surveyService.countBySourceTemplateId(id);
+            // 已被问卷引用时禁止删除（只能停用）
             if (referenced > 0) {
                 throw new ServiceException("模板已被问卷引用，只能停用，不能删除");
             }
+            // 逻辑删除置 status=9
             template.setStatus(9);
             template.setUpdater(LoginHelper.getUserId());
             template.setUpdateTime(new Date());
@@ -205,6 +210,7 @@ public class SurveyTemplateServiceImpl implements ISurveyTemplateService {
     @Override
     public void enable(Long id) {
         SurveyTemplate template = requireTemplate(id);
+        // 必须存在生效版本才能启用
         if (template.getActiveVersionId() == null) {
             throw new ServiceException("请先启用模板版本");
         }
@@ -231,6 +237,7 @@ public class SurveyTemplateServiceImpl implements ISurveyTemplateService {
      */
     @Override
     public List<SurveyTemplateVersionDto> listVersions(Long templateId) {
+        // 排除已删除版本，按版本号倒序
         List<SurveyTemplateVersionDto> result = new ArrayList<>();
         for (SurveyTemplateVersion version : templateVersionMapper.selectList(
             Wrappers.<SurveyTemplateVersion>lambdaQuery()
@@ -247,6 +254,7 @@ public class SurveyTemplateServiceImpl implements ISurveyTemplateService {
      */
     @Override
     public SurveyTemplateVersionDto getVersion(Long versionId) {
+        // 排除已删除模板版本
         SurveyTemplateVersion version = versionId == null ? null : templateVersionMapper.selectById(versionId);
         if (version == null || Integer.valueOf(9).equals(version.getStatus())) {
             throw new ServiceException("模板版本不存在");
@@ -260,6 +268,7 @@ public class SurveyTemplateServiceImpl implements ISurveyTemplateService {
     @Override
     public SurveyTemplateVersionDto resolveVersion(Long templateId, Long versionId) {
         SurveyTemplateDto template = get(templateId);
+        // 未指定版本时取启用版本，无启用版本回退最新未删除版本
         Long targetVersionId = versionId != null ? versionId : template.getActiveVersionId();
         if (targetVersionId == null) {
             List<SurveyTemplateVersionDto> versions = listVersions(templateId);
@@ -269,6 +278,7 @@ public class SurveyTemplateServiceImpl implements ISurveyTemplateService {
             targetVersionId = versions.get(0).getId();
         }
         SurveyTemplateVersionDto version = getVersion(targetVersionId);
+        // 校验版本归属当前模板
         if (!templateId.equals(version.getTemplateId())) {
             throw new ServiceException("模板版本不存在");
         }
@@ -280,6 +290,7 @@ public class SurveyTemplateServiceImpl implements ISurveyTemplateService {
      */
     @Override
     public List<SurveyTemplateVersionQuestionDto> listTemplateQuestions(Long versionId) {
+        // 仅启用题目，按排序/题号升序
         List<SurveyTemplateVersionQuestion> entities = templateQuestionMapper.selectList(
             Wrappers.<SurveyTemplateVersionQuestion>lambdaQuery()
                 .eq(SurveyTemplateVersionQuestion::getVersionId, versionId)
@@ -291,6 +302,7 @@ public class SurveyTemplateServiceImpl implements ISurveyTemplateService {
         }
         Set<Long> questionIds = new HashSet<>();
         entities.forEach(e -> questionIds.add(e.getQuestionId()));
+        // 批量加载题目库内容回填
         Map<Long, QuestionContentDto> questionMap = questionService.getQuestionContents(questionIds);
 
         List<SurveyTemplateVersionQuestionDto> result = new ArrayList<>(entities.size());
@@ -322,6 +334,7 @@ public class SurveyTemplateServiceImpl implements ISurveyTemplateService {
     @Transactional(rollbackFor = Exception.class)
     public void enableVersion(Long templateId, Long versionId) {
         SurveyTemplateVersion version = templateVersionMapper.selectById(versionId);
+        // 校验版本存在、未删除且归属当前模板
         if (version == null || Integer.valueOf(9).equals(version.getStatus())
             || !templateId.equals(version.getTemplateId())) {
             throw new ServiceException("模板版本不存在");
@@ -337,10 +350,12 @@ public class SurveyTemplateServiceImpl implements ISurveyTemplateService {
                 templateVersionMapper.updateById(old);
             }
         }
+        // 新版本置启用，旧生效版本置停用
         version.setStatus(1);
         version.setUpdater(LoginHelper.getUserId());
         version.setUpdateTime(new Date());
         templateVersionMapper.updateById(version);
+        // 重算启用题数并切换模板生效版本指针
         Long count = templateQuestionMapper.selectCount(Wrappers.<SurveyTemplateVersionQuestion>lambdaQuery()
             .eq(SurveyTemplateVersionQuestion::getVersionId, versionId)
             .eq(SurveyTemplateVersionQuestion::getEnable, 0));
@@ -365,6 +380,7 @@ public class SurveyTemplateServiceImpl implements ISurveyTemplateService {
     public Long createVersion(Long templateId, SurveyTemplateVersionCreateDto dto) {
         SurveyTemplate template = requireTemplate(templateId);
         Long sourceVersionId = dto == null ? null : dto.getSourceVersionId();
+        // 未指定来源版本时取当前生效版本，无启用版本回退最新未删除版本
         if (sourceVersionId == null) {
             sourceVersionId = template.getActiveVersionId();
         }
@@ -387,6 +403,7 @@ public class SurveyTemplateServiceImpl implements ISurveyTemplateService {
             source = versions.get(0);
         }
 
+        // 生成下一个版本号并复制来源版本设置（入参显式字段优先）
         int nextVersionNo = template.getLatestVersionNo() == null
             ? (source.getVersionNo() == null ? 1 : source.getVersionNo() + 1)
             : template.getLatestVersionNo() + 1;
@@ -470,9 +487,11 @@ public class SurveyTemplateServiceImpl implements ISurveyTemplateService {
             templateLogicRuleMapper.insert(copy);
         }
 
+        // 更新模板最新版本号
         template.setLatestVersionNo(nextVersionNo);
         SurveyAuditHelper.fillUpdate(template);
         templateMapper.updateById(template);
+        // 按需切换生效版本
         if (dto != null && Boolean.TRUE.equals(dto.getSwitchActive())) {
             enableVersion(templateId, version.getId());
         }
@@ -488,6 +507,7 @@ public class SurveyTemplateServiceImpl implements ISurveyTemplateService {
             return null;
         }
         SurveyTemplateVersion version = templateVersionMapper.selectById(templateVersionId);
+        // 模板版本须存在、未删除且处于启用状态
         if (version == null || Integer.valueOf(9).equals(version.getStatus())) {
             throw new ServiceException("模板版本不存在");
         }
@@ -495,10 +515,12 @@ public class SurveyTemplateServiceImpl implements ISurveyTemplateService {
             throw new ServiceException("仅可引用已启用的模板版本");
         }
         SurveyTemplate template = templateMapper.selectById(version.getTemplateId());
+        // 模板须处于启用状态
         if (template == null || Integer.valueOf(9).equals(template.getStatus())
             || Integer.valueOf(2).equals(template.getStatus())) {
             throw new ServiceException("模板已停用或删除");
         }
+        // 可见性校验：公开模板、创建人或同科室可用
         Long userId = LoginHelper.getUserId();
         Long userDeptId = LoginHelper.getDeptId();
         boolean permitted = Integer.valueOf(1).equals(template.getIsPublic())
@@ -507,6 +529,7 @@ public class SurveyTemplateServiceImpl implements ISurveyTemplateService {
         if (!permitted) {
             throw new ServiceException("无权使用该模板");
         }
+        // 读取启用题目并逐个校验题目库题目可复用（存在/启用/可见）
         List<SurveyTemplateVersionQuestion> templateQuestions = templateQuestionMapper.selectList(
             Wrappers.<SurveyTemplateVersionQuestion>lambdaQuery()
                 .eq(SurveyTemplateVersionQuestion::getVersionId, version.getId())
@@ -518,6 +541,7 @@ public class SurveyTemplateServiceImpl implements ISurveyTemplateService {
             questionService.validateTemplateQuestionReusable(tq.getQuestionId(), tq.getQuestionNo());
             questionDtos.add(MapstructUtils.convert(tq, SurveyTemplateVersionQuestionDto.class));
         }
+        // 读取模板逻辑规则
         List<SurveyTemplateLogicRule> ruleEntities = templateLogicRuleMapper.selectList(
             Wrappers.<SurveyTemplateLogicRule>lambdaQuery()
                 .eq(SurveyTemplateLogicRule::getVersionId, version.getId())
@@ -541,6 +565,7 @@ public class SurveyTemplateServiceImpl implements ISurveyTemplateService {
             dto.setJumpEndFlag(rule.getJumpEndFlag());
             logicRules.add(dto);
         }
+        // 组装模板快照（布局/题目/逻辑规则）
         SurveyTemplateSnapshotDto snapshot = new SurveyTemplateSnapshotDto();
         snapshot.setTemplateId(template.getId());
         snapshot.setTemplateVersionId(version.getId());

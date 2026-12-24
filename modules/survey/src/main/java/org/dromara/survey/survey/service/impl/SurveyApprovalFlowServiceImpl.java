@@ -32,6 +32,7 @@ public class SurveyApprovalFlowServiceImpl implements ISurveyApprovalFlowService
     @Override
     public Page<ApprovalFlowDto> page(ApprovalFlowDto query, PageQuery pageQuery) {
         Page<SurveyApprovalFlow> page = baseMapper.selectPage(pageQuery.build(), buildQueryWrapper(query));
+        // 分页实体转 DTO
         Page<ApprovalFlowDto> result = new Page<>(page.getCurrent(), page.getSize(), page.getTotal());
         result.setRecords(page.getRecords().stream().map(this::toDto).toList());
         return result;
@@ -42,6 +43,7 @@ public class SurveyApprovalFlowServiceImpl implements ISurveyApprovalFlowService
      */
     private LambdaQueryWrapper<SurveyApprovalFlow> buildQueryWrapper(ApprovalFlowDto query) {
         LambdaQueryWrapper<SurveyApprovalFlow> lqw = Wrappers.lambdaQuery();
+        // 排除逻辑删除（status=9）
         lqw.ne(SurveyApprovalFlow::getStatus, 9);
         if (query != null) {
             lqw.eq(query.getId() != null, SurveyApprovalFlow::getId, query.getId());
@@ -67,6 +69,7 @@ public class SurveyApprovalFlowServiceImpl implements ISurveyApprovalFlowService
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void create(ApprovalFlowDto dto) {
+        // 校验审批人配置与科室唯一性，补齐默认状态与超时小时
         validate(dto);
         checkDeptUnique(dto.getDeptId(), null);
         SurveyApprovalFlow entity = new SurveyApprovalFlow();
@@ -91,10 +94,12 @@ public class SurveyApprovalFlowServiceImpl implements ISurveyApprovalFlowService
             throw new ServiceException("流程ID不能为空");
         }
         SurveyApprovalFlow entity = baseMapper.selectById(dto.getId());
+        // 校验存在且未删除
         if (entity == null || Integer.valueOf(9).equals(entity.getStatus())) {
             throw new ServiceException("审批流程不存在");
         }
         validate(dto);
+        // 校验配置与科室唯一性（排除自身）
         checkDeptUnique(dto.getDeptId(), dto.getId());
         apply(entity, dto);
         SurveyAuditHelper.fillUpdate(entity);
@@ -115,6 +120,7 @@ public class SurveyApprovalFlowServiceImpl implements ISurveyApprovalFlowService
             if (entity == null) {
                 continue;
             }
+            // 逐条逻辑删除置 status=9
             entity.setStatus(9);
             SurveyAuditHelper.fillUpdate(entity);
             baseMapper.updateById(entity);
@@ -127,12 +133,14 @@ public class SurveyApprovalFlowServiceImpl implements ISurveyApprovalFlowService
     @Override
     public ApprovalFlowDto resolveActiveFlow(Long deptId) {
         SurveyApprovalFlow flow = null;
+        // 优先按科室匹配启用流程
         if (deptId != null) {
             flow = baseMapper.selectOne(Wrappers.<SurveyApprovalFlow>lambdaQuery()
                 .eq(SurveyApprovalFlow::getDeptId, deptId)
                 .eq(SurveyApprovalFlow::getStatus, 0)
                 .last("limit 1"));
         }
+        // 无科室配置时回退全局默认流程（dept_id 为空）
         if (flow == null) {
             flow = baseMapper.selectOne(Wrappers.<SurveyApprovalFlow>lambdaQuery()
                 .isNull(SurveyApprovalFlow::getDeptId)
@@ -149,6 +157,7 @@ public class SurveyApprovalFlowServiceImpl implements ISurveyApprovalFlowService
         if (dto == null) {
             throw new ServiceException("审批流程不能为空");
         }
+        // 两级审批人类型仅支持 1（角色）/2（指定用户）且取值必填
         if (dto.getLevel1ApproverType() == null || dto.getLevel1ApproverType() != 1 && dto.getLevel1ApproverType() != 2) {
             throw new ServiceException("一级审批人类型非法");
         }
@@ -170,6 +179,7 @@ public class SurveyApprovalFlowServiceImpl implements ISurveyApprovalFlowService
         if (deptId == null) {
             return;
         }
+        // 同科室仅允许存在一条未删除流程
         LambdaQueryWrapper<SurveyApprovalFlow> lqw = Wrappers.<SurveyApprovalFlow>lambdaQuery()
             .eq(SurveyApprovalFlow::getDeptId, deptId)
             .ne(SurveyApprovalFlow::getStatus, 9);

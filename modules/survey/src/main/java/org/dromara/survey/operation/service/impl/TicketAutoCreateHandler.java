@@ -52,10 +52,12 @@ public class TicketAutoCreateHandler {
      */
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onAnswerSubmitted(AnswerSubmittedEvent event) {
+        // 仅处理有效的答卷提交事件
         if (event == null || event.answerId() == null || !Integer.valueOf(1).equals(event.validFlag())) {
             return;
         }
         try {
+            // 查询启用中的 R01 规则
             SurveyTicketTriggerRule rule = ruleMapper.selectOne(Wrappers.<SurveyTicketTriggerRule>lambdaQuery()
                 .eq(SurveyTicketTriggerRule::getRuleCode, RULE_R01)
                 .eq(SurveyTicketTriggerRule::getEnabled, 1)
@@ -64,6 +66,7 @@ public class TicketAutoCreateHandler {
             if (rule == null || !Integer.valueOf(1).equals(rule.getActionMode())) {
                 return;
             }
+            // 复核答卷仍为有效状态（valid_flag=1 ∧ status=1 ∧ enable=0），并判断满意度是否命中低分阈值
             SurveyAnswer answer = answerMapper.selectById(event.answerId());
             if (answer == null || !Integer.valueOf(0).equals(answer.getEnable())
                 || !Integer.valueOf(1).equals(answer.getStatus())
@@ -74,12 +77,14 @@ public class TicketAutoCreateHandler {
             if (score == null || !meetsLowScore(score, rule.getConditionJson())) {
                 return;
             }
+            // 按规则的责任科室策略解析归属科室
             SurveyInfo survey = surveyInfoMapper.selectById(answer.getSurveyId());
             DeptRef dept = resolveDept(rule, answer, survey);
             // 责任科室无法归属时仅提示，不自动建单（§3.0.4 B）
             if (dept == null || dept.id() == null) {
                 return;
             }
+            // 组装自动建单参数：来源固定为差评答卷（sourceType=4），期限按规则 dueDays 推算
             TicketCreateDto dto = new TicketCreateDto();
             dto.setTitle("差评答卷整改-答卷#" + answer.getId());
             dto.setTicketType(rule.getTicketType());
@@ -94,6 +99,7 @@ public class TicketAutoCreateHandler {
             dto.setRuleCode(RULE_R01);
             dto.setRespDeptId(dept.id());
             dto.setRespDeptName(dept.name());
+            // 调用工单服务建单（内部按 ruleCode:sourceType:sourceRefId 去重键幂等）
             ticketService.create(dto);
         } catch (Exception e) {
             log.warn("R01 差评答卷自动建单失败 answerId={}: {}", event.answerId(), e.getMessage());
@@ -115,6 +121,7 @@ public class TicketAutoCreateHandler {
         } catch (Exception e) {
             condition = null;
         }
+        // 阈值优先级：lowScore100（0–100 制）> lowScore（5 分制×20 换算）> 默认 60
         double threshold100;
         if (condition != null && condition.hasNonNull("lowScore100")) {
             threshold100 = condition.get("lowScore100").asDouble();
@@ -123,6 +130,7 @@ public class TicketAutoCreateHandler {
         } else {
             threshold100 = DEFAULT_LOW_SCORE_100;
         }
+        // 满意度不超过阈值即判定为低分
         return score.doubleValue() <= threshold100;
     }
 
@@ -130,11 +138,13 @@ public class TicketAutoCreateHandler {
      * 责任科室归属策略（resp_dept_strategy）：1 来源科室 → 2 问卷归属科室 → 3 指定科室；缺省按 1→2 回退。
      */
     private DeptRef resolveDept(SurveyTicketTriggerRule rule, SurveyAnswer answer, SurveyInfo survey) {
+        // 来源科室优先取就诊科室，缺省取答卷归属科室
         Long sourceDeptId = answer.getVisitDeptId() != null ? answer.getVisitDeptId() : answer.getDeptId();
         String sourceDeptName = answer.getVisitDeptName() != null ? answer.getVisitDeptName() : answer.getDeptName();
         Long surveyDeptId = survey == null ? null : survey.getDeptId();
         String surveyDeptName = survey == null ? null : survey.getDeptName();
         Integer strategy = rule.getRespDeptStrategy() == null ? 1 : rule.getRespDeptStrategy();
+        // 策略 3：指定科室；查不到科室名称时名称留空
         if (strategy == 3 && rule.getRespDeptId() != null) {
             Long fixedId = rule.getRespDeptId();
             String fixedName = null;
@@ -144,6 +154,7 @@ public class TicketAutoCreateHandler {
             }
             return new DeptRef(fixedId, fixedName);
         }
+        // 策略 2：问卷归属科室优先，缺省回退来源科室
         if (strategy == 2) {
             if (surveyDeptId != null) {
                 return new DeptRef(surveyDeptId, surveyDeptName);
@@ -152,6 +163,7 @@ public class TicketAutoCreateHandler {
                 return new DeptRef(sourceDeptId, sourceDeptName);
             }
         } else {
+            // 策略 1（缺省）：来源科室优先，缺省回退问卷归属科室
             if (sourceDeptId != null) {
                 return new DeptRef(sourceDeptId, sourceDeptName);
             }

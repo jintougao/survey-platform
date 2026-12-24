@@ -50,6 +50,7 @@ public class SurveyServiceImpl implements ISurveyService {
     @Override
     public Page<SurveyDto> page(SurveyQueryDto query, PageQuery pageQuery) {
         Page<SurveyDto> page = baseMapper.selectVoPage(pageQuery.build(), buildQueryWrapper(query, false));
+        // 列表展示以最新已审批通过版本为准
         applyLatestApprovedVersion(page.getRecords());
         return page;
     }
@@ -78,10 +79,12 @@ public class SurveyServiceImpl implements ISurveyService {
     @Override
     public SurveyDetailDto detail(Long id, Long versionId) {
         SurveyDto dto = baseMapper.selectVoById(id);
+        // 问卷不存在或已删除时阻断
         if (dto == null || SurveyStatusEnum.DELETED.getCode().equals(dto.getStatus())) {
             throw new ServiceException("问卷不存在");
         }
         SurveyDetailDto detail = MapstructUtils.convert(dto, SurveyDetailDto.class);
+        // 查询最新已审批通过版本，用于详情展示题目/逻辑规则
         SurveyVersionDto target = surveyVersionService.findLatestApproved(id);
         if (target != null) {
             // 列表与详情统一以最新已审批通过版本为准，避免草稿/驳回版本覆盖展示内容
@@ -108,6 +111,7 @@ public class SurveyServiceImpl implements ISurveyService {
         if (dto == null) {
             throw new ServiceException("问卷信息不能为空");
         }
+        // 校验基础字段后写入默认状态/版本号与审批开关
         validateSurveySave(dto);
         SurveyInfo survey = new SurveyInfo();
         applySurveyFields(survey, dto);
@@ -133,6 +137,7 @@ public class SurveyServiceImpl implements ISurveyService {
             throw new ServiceException("问卷ID不能为空");
         }
         SurveyInfo survey = baseMapper.selectById(dto.getId());
+        // 校验存在且未删除，仅更新基础字段与可编辑开关
         if (survey == null || SurveyStatusEnum.DELETED.getCode().equals(survey.getStatus())) {
             throw new ServiceException("问卷不存在");
         }
@@ -157,6 +162,7 @@ public class SurveyServiceImpl implements ISurveyService {
         if (ids == null || ids.isEmpty()) {
             return deleteFail(0L, "问卷ID不能为空");
         }
+        // 过滤不存在或已删除的目标，无目标直接返回成功
         List<SurveyInfo> targets = new ArrayList<>();
         for (Long id : ids) {
             SurveyInfo survey = baseMapper.selectById(id);
@@ -169,6 +175,7 @@ public class SurveyServiceImpl implements ISurveyService {
             return deleteSuccess();
         }
         // 先校验全部目标再执行软删，失败时不产生部分删除
+        // 存在应答数据时阻断删除，返回已回收数量
         long totalAnswers = 0L;
         for (SurveyInfo survey : targets) {
             totalAnswers += baseMapper.countAnswers(survey.getId());
@@ -177,6 +184,7 @@ public class SurveyServiceImpl implements ISurveyService {
             return deleteFail(totalAnswers, "这份问卷已回收" + totalAnswers
                 + "份数据，不能删除。如需停止使用，请改为结束问卷或停止收集。");
         }
+        // 存在生效版本或审批中实例时阻断删除
         for (SurveyInfo survey : targets) {
             if (survey.getActiveVersionId() != null) {
                 return deleteFail(0L, "问卷存在生效版本，请先下线，历史答卷需保留");
@@ -185,6 +193,7 @@ public class SurveyServiceImpl implements ISurveyService {
                 return deleteFail(0L, "问卷存在审批中实例，无法删除");
             }
         }
+        // 全部校验通过后逐条软删（记录删除时间/操作人）
         for (SurveyInfo survey : targets) {
             survey.setStatus(SurveyStatusEnum.DELETED.getCode());
             survey.setDelTime(new java.util.Date());
@@ -273,6 +282,7 @@ public class SurveyServiceImpl implements ISurveyService {
     @Override
     public void markPendingApprovalIfNoActiveVersion(Long surveyId) {
         SurveyInfo survey = baseMapper.selectById(surveyId);
+        // 已有生效版本时不改变问卷状态
         if (survey == null || survey.getActiveVersionId() != null) {
             return;
         }
@@ -287,6 +297,7 @@ public class SurveyServiceImpl implements ISurveyService {
     @Override
     public void markDraftIfNoActiveVersion(Long surveyId) {
         SurveyInfo survey = baseMapper.selectById(surveyId);
+        // 已有生效版本时不改变问卷状态
         if (survey == null || survey.getActiveVersionId() != null) {
             return;
         }
@@ -304,6 +315,7 @@ public class SurveyServiceImpl implements ISurveyService {
         if (survey == null) {
             return;
         }
+        // 记录生效版本指针、置为已发布并回写标题
         survey.setActiveVersionId(versionId);
         survey.setActiveVersionNo(versionNo);
         survey.setStatus(SurveyStatusEnum.PUBLISHED.getCode());
@@ -330,6 +342,7 @@ public class SurveyServiceImpl implements ISurveyService {
         if (records == null || records.isEmpty()) {
             return;
         }
+        // 批量查出各问卷最新已审批版本后回填列表项
         List<Long> surveyIds = new ArrayList<>();
         for (SurveyDto dto : records) {
             if (dto.getId() != null) {
@@ -394,6 +407,7 @@ public class SurveyServiceImpl implements ISurveyService {
     @Override
     public Page<SurveyDto> recyclePage(SurveyQueryDto query, PageQuery pageQuery) {
         Page<SurveyDto> page = baseMapper.selectVoPage(pageQuery.build(), buildQueryWrapper(query, true));
+        // 回收站查询仅含已软删数据
         applyLatestApprovedVersion(page.getRecords());
         return page;
     }
@@ -407,6 +421,7 @@ public class SurveyServiceImpl implements ISurveyService {
         if (ids == null || ids.isEmpty()) {
             return;
         }
+        // 校验目标均处于回收站，恢复为草稿并清空删除标记
         for (Long id : ids) {
             SurveyInfo survey = baseMapper.selectById(id);
             if (survey == null || !SurveyStatusEnum.DELETED.getCode().equals(survey.getStatus())) {
@@ -431,12 +446,14 @@ public class SurveyServiceImpl implements ISurveyService {
         }
         for (Long id : ids) {
             SurveyInfo survey = baseMapper.selectById(id);
+            // 逐条校验处于回收站且名称匹配确认
             if (survey == null || !SurveyStatusEnum.DELETED.getCode().equals(survey.getStatus())) {
                 throw new ServiceException("回收站中不存在该问卷: " + id);
             }
             if (StringUtils.isBlank(confirmTitle) || !confirmTitle.equals(survey.getTitle())) {
                 throw new ServiceException("请输入正确的问卷名称确认删除");
             }
+            // 删除主表后级联清理版本/题目/文案
             baseMapper.deleteById(id);
             surveyVersionService.deleteBySurvey(id);
             surveyQuestionService.deleteBySurvey(id);
@@ -452,6 +469,7 @@ public class SurveyServiceImpl implements ISurveyService {
      */
     private LambdaQueryWrapper<SurveyInfo> buildQueryWrapper(SurveyQueryDto query, boolean recycle) {
         LambdaQueryWrapper<SurveyInfo> lqw = Wrappers.lambdaQuery();
+        // 回收站仅查已软删，列表排除已软删
         if (recycle) {
             lqw.eq(SurveyInfo::getStatus, SurveyStatusEnum.DELETED.getCode());
         } else {
@@ -473,6 +491,7 @@ public class SurveyServiceImpl implements ISurveyService {
             lqw.eq(query.getCreateTime() != null, SurveyInfo::getCreateTime, query.getCreateTime());
             lqw.ge(query.getCreateTimeStart() != null, SurveyInfo::getCreateTime, query.getCreateTimeStart());
             lqw.le(query.getCreateTimeEnd() != null, SurveyInfo::getCreateTime, query.getCreateTimeEnd());
+            // 支持语言过滤：匹配最新有效版本（已生效/已替代/已下线）的 support_langs
             if (query.getSupportLang() != null) {
                 lqw.exists("select 1 from survey_version sv where sv.survey_id = survey_info.id"
                         + " and sv.status in (2, 4, 5)"
@@ -483,6 +502,7 @@ public class SurveyServiceImpl implements ISurveyService {
             }
         }
         if (recycle) {
+            // 回收站按删除时间倒序，列表按排序号/创建时间
             lqw.orderByDesc(SurveyInfo::getDelTime);
         } else {
             lqw.orderByAsc(SurveyInfo::getSortOrder).orderByDesc(SurveyInfo::getCreateTime);

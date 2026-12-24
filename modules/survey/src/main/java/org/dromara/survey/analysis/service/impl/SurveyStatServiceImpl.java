@@ -56,6 +56,7 @@ public class SurveyStatServiceImpl implements ISurveyStatService {
         if (survey == null) {
             throw new ServiceException("问卷不存在");
         }
+        // 版本确定顺序：显式指定 > 当前生效版本 > 最新版本号回退
         SurveyVersion version;
         if (versionId != null) {
             version = versionMapper.selectById(versionId);
@@ -70,16 +71,19 @@ public class SurveyStatServiceImpl implements ISurveyStatService {
         if (version == null) {
             throw new ServiceException("版本不存在");
         }
+        // 查询版本下启用的题目关系，按题号升序
         List<SurveyVersionQuestion> relations = relationMapper.selectList(
             Wrappers.<SurveyVersionQuestion>lambdaQuery()
                 .eq(SurveyVersionQuestion::getVersionId, version.getId())
                 .eq(SurveyVersionQuestion::getEnable, QuestionEnableEnum.ENABLED.getCode())
                 .orderByAsc(SurveyVersionQuestion::getQuestionNo));
+        // 批量加载题目定义，避免循环查库
         Map<Long, Question> questionMap = new HashMap<>();
         if (!relations.isEmpty()) {
             List<Long> qids = relations.stream().map(SurveyVersionQuestion::getQuestionId).distinct().toList();
             questionMapper.selectBatchIds(qids).forEach(q -> questionMap.put(q.getId(), q));
         }
+        // 仅统计未删除且已提交的答卷
         List<SurveyAnswer> answers = answerMapper.selectList(Wrappers.<SurveyAnswer>lambdaQuery()
             .eq(SurveyAnswer::getSurveyId, surveyId)
             .eq(SurveyAnswer::getVersionId, version.getId())
@@ -89,6 +93,7 @@ public class SurveyStatServiceImpl implements ISurveyStatService {
         // 题目统计与满意度/作答时长均值仅使用有效答卷（§3.7.5 统一口径）
         List<SurveyAnswer> validAnswers = answers.stream()
             .filter(a -> Integer.valueOf(1).equals(a.getValidFlag())).toList();
+        // 按版本题目关系ID汇总有效答卷的作答明细，供题型引擎统计
         Map<Long, List<AnswerValue>> answersByQuestion = new LinkedHashMap<>();
         if (!validAnswers.isEmpty()) {
             List<Long> answerIds = validAnswers.stream().map(SurveyAnswer::getId).toList();
@@ -99,6 +104,7 @@ public class SurveyStatServiceImpl implements ISurveyStatService {
                         detail.getRatingValue(), detail.getAnswerJson()));
             }
         }
+        // 逐题调用题型引擎计算统计结果（作答按版本题目关系ID匹配）
         List<QuestionStatVo> questionStats = new ArrayList<>();
         for (SurveyVersionQuestion relation : relations) {
             Question q = questionMap.get(relation.getQuestionId());
@@ -121,6 +127,7 @@ public class SurveyStatServiceImpl implements ISurveyStatService {
         dto.setVersionNo(version.getVersionNo());
         dto.setTotalCount((long) answers.size());
         dto.setValidCount(validCount);
+        // 满意度分值与作答时长仅对有效答卷计算均值
         BigDecimal satisfactionSum = BigDecimal.ZERO;
         int satisfactionCount = 0;
         long durationSum = 0;

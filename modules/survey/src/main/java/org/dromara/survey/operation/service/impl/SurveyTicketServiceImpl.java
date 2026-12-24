@@ -79,6 +79,7 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
      */
     private LambdaQueryWrapper<SurveyTicket> buildQueryWrapper(SurveyTicketDto query) {
         LambdaQueryWrapper<SurveyTicket> lqw = Wrappers.lambdaQuery();
+        // 排除已作废（status=9）的工单
         lqw.ne(SurveyTicket::getStatus, 9);
         if (query != null) {
             lqw.eq(query.getId() != null, SurveyTicket::getId, query.getId());
@@ -105,12 +106,14 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
             if (query.getOverdueFlag() != null) {
                 Date now = new Date();
                 if (Integer.valueOf(1).equals(query.getOverdueFlag())) {
+                    // 超期：未闭环工单按 due_date 动态判定（已过截止时间），已闭环/作废工单按落库的 overdue_flag 判定
                     lqw.and(w -> w.nested(n -> n.isNotNull(SurveyTicket::getDueDate)
                             .lt(SurveyTicket::getDueDate, now)
                             .notIn(SurveyTicket::getStatus, List.of(4, 9)))
                         .or(o -> o.in(SurveyTicket::getStatus, List.of(4, 9))
                             .eq(SurveyTicket::getOverdueFlag, 1)));
                 } else {
+                    // 未超期：未闭环且未过截止时间（含无截止日期），或已闭环/作废且未标记超期
                     lqw.and(w -> w.nested(n -> n.notIn(SurveyTicket::getStatus, List.of(4, 9))
                             .and(d -> d.isNull(SurveyTicket::getDueDate)
                                 .or().ge(SurveyTicket::getDueDate, now)))
@@ -128,6 +131,7 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
             lqw.like(StringUtils.isNotBlank(query.getRecheckMetricJson()), SurveyTicket::getRecheckMetricJson, query.getRecheckMetricJson());
             lqw.eq(query.getRecheckTime() != null, SurveyTicket::getRecheckTime, query.getRecheckTime());
         }
+        // 按主键倒序返回最新工单
         lqw.orderByDesc(SurveyTicket::getId);
         return lqw;
     }
@@ -173,17 +177,20 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
         }
         String dedupKey = null;
         if (StringUtils.isNotBlank(dto.getRuleCode()) && dto.getSourceType() != null && dto.getSourceRefId() != null) {
+            // 规则触发建单：去重键 = 规则码:来源类型:来源ID
             dedupKey = dto.getRuleCode() + ":" + dto.getSourceType() + ":" + dto.getSourceRefId();
         } else if (StringUtils.isNotBlank(dto.getIdempotencyKey())) {
             // 手工建单幂等键 MANUAL:{requestKey}（§3.0.4 A 表 R05）
             dedupKey = "MANUAL:" + dto.getIdempotencyKey().trim();
         }
         if (dedupKey != null) {
+            // 幂等命中：直接返回已有工单结果（existing=true，已闭环时 closed=true）
             TicketCreateResultDto hit = findExistingByDedupKey(dedupKey);
             if (hit != null) {
                 return hit;
             }
         }
+        // 默认值：类型 1、优先级 1、来源 1、期限默认 7 天，初始状态 0（初始）
         Date now = new Date();
         Long userId = LoginHelper.getUserId();
         SurveyTicket ticket = new SurveyTicket();
@@ -216,6 +223,7 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
         ticket.setUpdateTime(now);
         ticketMapper.insert(ticket);
 
+        // 写入来源明细并携带去重键，由唯一索引兜底并发幂等
         SurveyTicketSource source = new SurveyTicketSource();
         source.setTicketId(ticket.getId());
         source.setSourceType(ticket.getSourceType());
@@ -237,6 +245,7 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
             throw e;
         }
 
+        // 记录建单流转并返回新建结果
         recordFlow(ticket.getId(), "CREATE", null, dto.getRequirement(), null);
         return buildCreateResult(ticket.getId(), false, false);
     }
@@ -279,6 +288,7 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
         update.setUpdater(LoginHelper.getUserId());
         update.setUpdateTime(new Date());
         ticketMapper.updateById(update);
+        // 期限发生变化时追加期限调整流转记录
         if (!Objects.equals(exist.getDueDate(), update.getDueDate())) {
             recordFlow(exist.getId(), "DUE_DATE_CHANGE", null,
                 "期限调整为:" + (update.getDueDate() == null ? "无" :
@@ -293,9 +303,11 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
     @Transactional(rollbackFor = Exception.class)
     public void start(Long id, TicketActionDto action) {
         SurveyTicket ticket = requireTicket(id);
+        // 仅初始（0）或退回（3）状态可开始整改
         if (!Integer.valueOf(0).equals(ticket.getStatus()) && !Integer.valueOf(3).equals(ticket.getStatus())) {
             throw new ServiceException("当前状态不可开始整改");
         }
+        // 状态流转 0/3 → 1，同时按截止时间刷新超期标记
         ticket.setStatus(1);
         refreshOverdue(ticket);
         ticket.setUpdater(LoginHelper.getUserId());
@@ -311,9 +323,11 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
     @Transactional(rollbackFor = Exception.class)
     public void submit(Long id, TicketActionDto action) {
         SurveyTicket ticket = requireTicket(id);
+        // 仅整改中（1）或退回（3）状态可提交整改反馈
         if (!Integer.valueOf(1).equals(ticket.getStatus()) && !Integer.valueOf(3).equals(ticket.getStatus())) {
             throw new ServiceException("当前状态不可提交整改反馈");
         }
+        // 状态流转 1/3 → 2（进入闭环审批），流转记录携带整改附件
         ticket.setStatus(2);
         ticket.setUpdater(LoginHelper.getUserId());
         ticket.setUpdateTime(new Date());
@@ -329,9 +343,11 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
     @Transactional(rollbackFor = Exception.class)
     public void approve(Long id, TicketActionDto action) {
         SurveyTicket ticket = requireTicket(id);
+        // 仅闭环审批中（2）状态可审批通过
         if (!Integer.valueOf(2).equals(ticket.getStatus())) {
             throw new ServiceException("当前状态不可审批通过");
         }
+        // 审批通过闭环（2 → 4）并记录闭环时间；需复测时置复测状态为待复测（1）
         ticket.setStatus(4);
         ticket.setClosedTime(new Date());
         if (Integer.valueOf(1).equals(ticket.getRecheckFlag())) {
@@ -341,6 +357,7 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
         ticket.setUpdateTime(new Date());
         ticketMapper.updateById(ticket);
         recordFlow(id, "APPROVE", action == null ? null : action.getOpinion(), null, null);
+        // 与工单状态更新同事务写入 ticket.closed Outbox，提交后由定时任务投递
         publishClosedEvent(ticket);
     }
 
@@ -351,12 +368,15 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
     @Transactional(rollbackFor = Exception.class)
     public void reject(Long id, TicketActionDto action) {
         SurveyTicket ticket = requireTicket(id);
+        // 仅闭环审批中（2）状态可驳回
         if (!Integer.valueOf(2).equals(ticket.getStatus())) {
             throw new ServiceException("当前状态不可驳回");
         }
+        // 驳回意见必填，缺失时拒绝操作
         if (action == null || StringUtils.isBlank(action.getOpinion())) {
             throw new ServiceException("驳回意见必填");
         }
+        // 状态流转 2 → 3（退回），并将驳回意见写入流转
         ticket.setStatus(3);
         ticket.setUpdater(LoginHelper.getUserId());
         ticket.setUpdateTime(new Date());
@@ -371,6 +391,7 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
     @Transactional(rollbackFor = Exception.class)
     public void read(Long id) {
         SurveyTicket ticket = requireTicket(id);
+        // 通知工单（ticketType=2）已阅即闭环；其它类型工单仅记录已阅流转
         if (Integer.valueOf(2).equals(ticket.getTicketType())) {
             ticket.setStatus(4);
             ticket.setClosedTime(new Date());
@@ -402,6 +423,7 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
     public void merge(Long id, Long sourceTicketId) {
         SurveyTicket target = requireTicket(id);
         SurveyTicket source = requireTicket(sourceTicketId);
+        // 已闭环工单不可作为合并目标；不能合并自身
         if (Integer.valueOf(4).equals(target.getStatus())) {
             throw new ServiceException("已闭环工单不可合并");
         }
@@ -409,6 +431,7 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
             throw new ServiceException("不能合并自身");
         }
         Date now = new Date();
+        // 写入合并来源记录（去重键拼接 nanoTime 避免重复）并标记 merged=1
         SurveyTicketSource merged = new SurveyTicketSource();
         merged.setTicketId(id);
         merged.setSourceType(source.getSourceType());
@@ -418,11 +441,13 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
         merged.setMerged(1);
         merged.setCreateTime(now);
         sourceMapper.insert(merged);
+        // 目标工单累加来源数并补齐问题标签
         target.setSourceCount((target.getSourceCount() == null ? 1 : target.getSourceCount()) + 1);
         target.setIssueTag(StringUtils.isNotBlank(target.getIssueTag()) ? target.getIssueTag() : source.getIssueTag());
         target.setUpdater(LoginHelper.getUserId());
         target.setUpdateTime(now);
         ticketMapper.updateById(target);
+        // 来源工单置为作废（9）并记录合并流转
         source.setStatus(9);
         source.setUpdater(LoginHelper.getUserId());
         source.setUpdateTime(now);
@@ -437,9 +462,11 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
     @Transactional(rollbackFor = Exception.class)
     public Long recheck(Long id, Long surveyId, Long versionId, String taskName) {
         SurveyTicket ticket = requireTicket(id);
+        // 已闭环工单无需复测
         if (Integer.valueOf(4).equals(ticket.getStatus())) {
             throw new ServiceException("已闭环工单无需复测");
         }
+        // 创建复测投放任务并回写复测标记、待复测状态与投放ID
         Long deliveryId = deliveryService.createRecheck(id, surveyId, versionId, taskName);
         ticket.setRecheckFlag(1);
         ticket.setRecheckStatus(1);
@@ -447,6 +474,7 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
         ticket.setUpdater(LoginHelper.getUserId());
         ticket.setUpdateTime(new Date());
         ticketMapper.updateById(ticket);
+        // 记录复测流转
         recordFlow(id, "RECHECK", null, "发起复测投放:" + deliveryId, null);
         return deliveryId;
     }
@@ -498,6 +526,7 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
         if (lowAnswers.isEmpty()) {
             return List.of();
         }
+        // 已作为差评来源（sourceType=4）建过单的答卷 ID，用于剔除重复候选
         Set<Long> existing = new HashSet<>();
         for (SurveyTicketSource source : sourceMapper.selectList(Wrappers.<SurveyTicketSource>lambdaQuery()
             .eq(SurveyTicketSource::getSourceType, 4))) {
@@ -510,6 +539,7 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
             if (existing.contains(answer.getId())) {
                 continue;
             }
+            // 组装候选信息：责任科室优先取就诊科室，缺省回退答卷归属科室
             TicketCandidateDto dto = new TicketCandidateDto();
             dto.setSourceType(4);
             dto.setSourceRefId(answer.getId());
@@ -528,6 +558,7 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
      * 写入 ticket.closed Outbox（与工单流转同事务，事务提交后由定时任务投递 Webhook，§3.11.6）
      */
     private void publishClosedEvent(SurveyTicket ticket) {
+        // 负载包含工单ID、工单号、闭环时间与责任科室；待发送（0）且 next_retry_time 置为当前以便立即投递
         SurveyEventOutbox outbox = new SurveyEventOutbox();
         outbox.setEventType("ticket.closed");
         outbox.setAggregateId(String.valueOf(ticket.getId()));
@@ -547,6 +578,7 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
      * 根据截止时间刷新工单超期标记
      */
     private void refreshOverdue(SurveyTicket ticket) {
+        // 截止时间已过则标记超期（overdueFlag=1）
         if (ticket.getDueDate() != null && new Date().after(ticket.getDueDate())) {
             ticket.setOverdueFlag(1);
         }
@@ -574,6 +606,7 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
      */
     private SurveyTicket requireTicket(Long id) {
         SurveyTicket ticket = id == null ? null : ticketMapper.selectById(id);
+        // 不存在或已作废（status=9）视为无效工单
         if (ticket == null || Integer.valueOf(9).equals(ticket.getStatus())) {
             throw new ServiceException("工单不存在");
         }
@@ -585,6 +618,7 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
      */
     private String generateTicketNo() {
         String date = new SimpleDateFormat("yyyyMMdd").format(new Date());
+        // 按当日已建工单数递增当日序号，形如 TKyyyyMMdd0001
         Long count = ticketMapper.selectCount(Wrappers.<SurveyTicket>lambdaQuery()
             .likeRight(SurveyTicket::getTicketNo, "TK" + date));
         long seq = (count == null ? 0 : count) + 1;
@@ -596,6 +630,7 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
      */
     private SurveyTicketDto toDto(SurveyTicket entity) {
         SurveyTicketDto dto = MapstructUtils.convert(entity, SurveyTicketDto.class);
+        // 未闭环工单的超期标记按当前时间动态计算，避免落库值过期
         if (dto != null && entity.getDueDate() != null
             && !Integer.valueOf(4).equals(entity.getStatus())
             && !Integer.valueOf(9).equals(entity.getStatus())) {

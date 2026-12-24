@@ -36,6 +36,7 @@ public class SurveyNotificationServiceImpl implements ISurveyNotificationService
         if (userId == null) {
             return;
         }
+        // 组装未读通知记录并落库
         SurveyNotification entity = new SurveyNotification();
         entity.setUserId(userId);
         entity.setUserName(userName);
@@ -48,6 +49,7 @@ public class SurveyNotificationServiceImpl implements ISurveyNotificationService
         entity.setReadFlag(0);
         entity.setCreateTime(new Date());
         notificationMapper.insert(entity);
+        // 注册事务提交后 SSE 推送，避免事务回滚仍推送
         pushSseAfterCommit(userId, content);
     }
 
@@ -62,6 +64,7 @@ public class SurveyNotificationServiceImpl implements ISurveyNotificationService
             return;
         }
         if (taskId != null) {
+            // 同一任务同一处理人已有待处理待办：幂等跳过，避免重复创建
             Long exists = todoMapper.selectCount(Wrappers.<SurveyTodo>lambdaQuery()
                 .eq(SurveyTodo::getTaskId, taskId)
                 .eq(SurveyTodo::getUserId, userId)
@@ -70,6 +73,7 @@ public class SurveyNotificationServiceImpl implements ISurveyNotificationService
                 return;
             }
         }
+        // 新建待处理状态的站内待办
         SurveyTodo entity = new SurveyTodo();
         entity.setUserId(userId);
         entity.setUserName(userName);
@@ -95,6 +99,7 @@ public class SurveyNotificationServiceImpl implements ISurveyNotificationService
         if (taskId == null || userId == null) {
             return;
         }
+        // 仅将待处理（TODO_PENDING）的匹配待办更新为目标状态并记录处理时间
         todoMapper.update(null, Wrappers.<SurveyTodo>lambdaUpdate()
             .eq(SurveyTodo::getTaskId, taskId)
             .eq(SurveyTodo::getUserId, userId)
@@ -112,6 +117,7 @@ public class SurveyNotificationServiceImpl implements ISurveyNotificationService
         if (versionId == null) {
             return;
         }
+        // 仅清理问卷审批模块下该版本的全部待处理待办
         todoMapper.update(null, Wrappers.<SurveyTodo>lambdaUpdate()
             .eq(SurveyTodo::getModule, MODULE_SURVEY_APPROVAL)
             .eq(SurveyTodo::getRefId, versionId)
@@ -127,6 +133,7 @@ public class SurveyNotificationServiceImpl implements ISurveyNotificationService
         if (userId == null || StringUtils.isBlank(content)) {
             return;
         }
+        // 存在事务同步时注册 afterCommit 回调，事务提交后才发送 SSE
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
@@ -135,6 +142,7 @@ public class SurveyNotificationServiceImpl implements ISurveyNotificationService
                 }
             });
         } else {
+            // 无事务上下文时直接发送
             SseMessageUtils.sendMessage(userId, content);
         }
     }

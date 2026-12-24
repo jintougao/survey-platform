@@ -72,34 +72,41 @@ public class FileServiceImpl implements IFileService {
         if (file == null || file.isEmpty()) {
             throw new ServiceException("请选择要上传的文件");
         }
+        // 校验版本题目关系存在且处于启用状态
         SurveyVersionQuestion relation = relationMapper.selectById(questionId);
         if (relation == null || !Integer.valueOf(0).equals(relation.getEnable())) {
             throw new ServiceException("题目不存在或已停用");
         }
+        // 仅文件上传题（题型10）允许上传
         Question question = questionMapper.selectById(relation.getQuestionId());
         if (question == null || !Integer.valueOf(10).equals(question.getQuestionType())) {
             throw new ServiceException("当前题目不支持文件上传");
         }
+        // 解析题型 schema 的文件大小限制，配置非法时回退全局配置
         JsonNode schema = schemaParser.parse(question.getOptionsSchema());
         int maxSizeMb = schema.path("maxSizeMB").asInt(globalMaxSizeMb);
         if (maxSizeMb <= 0 || maxSizeMb > 100) {
             maxSizeMb = globalMaxSizeMb;
         }
+        // 校验文件大小上限
         long maxBytes = (long) maxSizeMb * 1024 * 1024;
         if (file.getSize() > maxBytes) {
             throw new ServiceException("文件大小超出限制（最大" + maxSizeMb + "MB）");
         }
+        // 清洗文件名并校验扩展名白名单
         String fileName = sanitizeFileName(file.getOriginalFilename());
         String ext = extOf(fileName);
         Set<String> accept = acceptOf(schema);
         if (!accept.contains(ext)) {
             throw new ServiceException("不支持的文件类型: " + ext);
         }
+        // 归属问卷版本必须存在
         SurveyVersion version = versionMapper.selectById(relation.getVersionId());
         if (version == null) {
             throw new ServiceException("版本不存在");
         }
         Date now = new Date();
+        // 按 问卷/日期 分目录生成随机对象键并写入本地磁盘
         String datePath = new SimpleDateFormat("yyyy/MM/dd").format(now);
         String objectKey = "survey/" + version.getSurveyId() + "/" + datePath + "/" + UUID.randomUUID().toString().replace("-", "") + "." + ext;
         Path target = Paths.get(localDir, objectKey);
@@ -111,6 +118,7 @@ public class FileServiceImpl implements IFileService {
         } catch (IOException e) {
             throw new ServiceException("文件保存失败");
         }
+        // 组装附件元数据（摘要、上传者标识等）
         SurveyFile entity = new SurveyFile();
         entity.setSurveyId(version.getSurveyId());
         entity.setVersionId(version.getId());
@@ -125,12 +133,14 @@ public class FileServiceImpl implements IFileService {
         } catch (Exception ignored) {
             entity.setSha256(null);
         }
+        // 登录用户记录 userId；匿名上传记录 盐+问卷+IP 哈希指纹用于后续下载鉴权
         Long userId = LoginHelper.getUserId();
         if (userId != null) {
             entity.setUploaderId(userId);
         } else {
             entity.setUploaderAnonKey(sha256Hex(ANON_SALT + ":" + version.getSurveyId() + ":" + (clientIp == null ? "" : clientIp)));
         }
+        // 初始为临时未绑定状态（0），绑定答卷后置为1
         entity.setStatus(0);
         entity.setBizType(1);
         entity.setCreateTime(now);
@@ -147,6 +157,7 @@ public class FileServiceImpl implements IFileService {
         if (fileIds == null || fileIds.isEmpty()) {
             return;
         }
+        // 逐个校验附件存在且为未绑定状态（0），绑定后状态置为1
         for (Long fileId : fileIds) {
             SurveyFile file = fileMapper.selectById(fileId);
             if (file == null || !Integer.valueOf(0).equals(file.getStatus())) {
@@ -165,6 +176,7 @@ public class FileServiceImpl implements IFileService {
     @Override
     public SurveyFileDto get(Long fileId) {
         SurveyFile file = fileMapper.selectById(fileId);
+        // 已删除（状态9）视为附件不存在
         if (file == null || Integer.valueOf(9).equals(file.getStatus())) {
             throw new ServiceException("附件不存在");
         }
@@ -180,6 +192,7 @@ public class FileServiceImpl implements IFileService {
         if (file == null || Integer.valueOf(9).equals(file.getStatus())) {
             throw new ServiceException("附件不存在");
         }
+        // 下载鉴权：优先校验签名，其次上传者本人，最后核对匿名上传者 IP 指纹
         boolean ok = StringUtils.isNotBlank(sign) && sign.equals(sign(fileId));
         if (!ok) {
             Long userId = LoginHelper.getUserId();
@@ -195,6 +208,7 @@ public class FileServiceImpl implements IFileService {
                 }
             }
         }
+        // 磁盘文件缺失时拒绝下载
         File disk = new File(localDir, file.getObjectKey());
         if (!disk.exists()) {
             throw new ServiceException("附件文件缺失");
@@ -208,6 +222,7 @@ public class FileServiceImpl implements IFileService {
      */
     @Override
     public int cleanTempFiles(int expireHours) {
+        // 计算超期时间阈值，筛选超期的临时附件（状态0）
         Date threshold = new Date(System.currentTimeMillis() - expireHours * 3_600_000L);
         List<SurveyFile> temps = fileMapper.selectList(Wrappers.<SurveyFile>lambdaQuery()
             .eq(SurveyFile::getStatus, 0)
@@ -220,6 +235,7 @@ public class FileServiceImpl implements IFileService {
                 // 忽略清理失败，保留记录待下次清理
                 continue;
             }
+            // 删除成功后置为已删除（状态9）
             file.setStatus(9);
             file.setUpdateTime(new Date());
             fileMapper.updateById(file);
@@ -234,6 +250,7 @@ public class FileServiceImpl implements IFileService {
     @Override
     public void validateReference(Long fileId) {
         SurveyFile file = fileMapper.selectById(fileId);
+        // 已删除（状态9）视为无效附件引用
         if (file == null || Integer.valueOf(9).equals(file.getStatus())) {
             throw new ServiceException("附件不存在或已删除: " + fileId);
         }
@@ -277,6 +294,7 @@ public class FileServiceImpl implements IFileService {
      * 解析题型 schema 允许的扩展名集合，未配置时回退默认白名单
      */
     private Set<String> acceptOf(JsonNode schema) {
+        // schema 配置了 accept 白名单则使用配置，否则回退默认白名单
         JsonNode acceptNode = schema.path("accept");
         if (acceptNode.isArray() && !acceptNode.isEmpty()) {
             Set<String> set = new java.util.HashSet<>();
@@ -295,6 +313,7 @@ public class FileServiceImpl implements IFileService {
         if (StringUtils.isBlank(original)) {
             return "file";
         }
+        // 去掉目录路径，仅保留文件名
         String name = original.replace("\\", "/");
         int slash = name.lastIndexOf('/');
         if (slash >= 0) {
@@ -304,6 +323,7 @@ public class FileServiceImpl implements IFileService {
         if (name.isEmpty() || name.contains("..")) {
             name = "file";
         }
+        // 超长截断并保留扩展名
         if (name.length() > 200) {
             String ext = extOf(name);
             name = name.substring(0, 180) + (ext.isEmpty() ? "" : "." + ext);

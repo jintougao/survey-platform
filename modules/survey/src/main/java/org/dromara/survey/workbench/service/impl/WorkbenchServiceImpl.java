@@ -40,8 +40,10 @@ public class WorkbenchServiceImpl implements IWorkbenchService {
     @Override
     public Map<String, Object> overview() {
         Map<String, Object> result = new LinkedHashMap<>();
+        // 问卷总数排除已删除（状态9）
         long totalSurveys = count(surveyInfoMapper.selectCount(Wrappers.<SurveyInfo>lambdaQuery()
             .ne(SurveyInfo::getStatus, 9)));
+        // 进行中（状态2）与草稿（状态0）问卷数
         long collecting = count(surveyInfoMapper.selectCount(Wrappers.<SurveyInfo>lambdaQuery()
             .eq(SurveyInfo::getStatus, 2)));
         long draft = count(surveyInfoMapper.selectCount(Wrappers.<SurveyInfo>lambdaQuery()
@@ -49,11 +51,15 @@ public class WorkbenchServiceImpl implements IWorkbenchService {
         result.put("surveyTotal", totalSurveys);
         result.put("surveyCollecting", collecting);
         result.put("surveyDraft", draft);
+        // 生效中投放任务数（状态2）
         result.put("deliveryActive", count(deliveryMapper.selectCount(Wrappers.<SurveyDelivery>lambdaQuery()
             .eq(SurveyDelivery::getStatus, 2))));
+        // 待处理工单数（状态0~3）
         result.put("ticketPending", count(ticketMapper.selectCount(Wrappers.<SurveyTicket>lambdaQuery()
             .in(SurveyTicket::getStatus, List.of(0, 1, 2, 3)))));
+        // 当前登录人待审批待办数
         result.put("approvalPending", (long) approvalService.myPendingTasks().size());
+        // 全量满意度趋势
         MultiDimQueryDto query = new MultiDimQueryDto();
         result.put("trend", analysisService.trend(query));
         result.put("generatedAt", new Date());
@@ -65,6 +71,7 @@ public class WorkbenchServiceImpl implements IWorkbenchService {
      */
     @Override
     public List<Map<String, Object>> recentSurveys() {
+        // 排除已删除问卷，按更新时间倒序取前10条
         List<SurveyInfo> surveys = surveyInfoMapper.selectList(Wrappers.<SurveyInfo>lambdaQuery()
             .ne(SurveyInfo::getStatus, 9)
             .orderByDesc(SurveyInfo::getUpdateTime)
@@ -78,6 +85,7 @@ public class WorkbenchServiceImpl implements IWorkbenchService {
             row.put("activeVersionId", survey.getActiveVersionId());
             row.put("updateTime", survey.getUpdateTime());
             Long target = 0L;
+            // 样本目标量 = 该问卷各投放批次目标量之和
             for (SurveyDelivery d : deliveryMapper.selectList(Wrappers.<SurveyDelivery>lambdaQuery()
                 .eq(SurveyDelivery::getSurveyId, survey.getId()))) {
                 if (d.getSampleTarget() != null) {
@@ -97,6 +105,7 @@ public class WorkbenchServiceImpl implements IWorkbenchService {
     public Map<String, Object> todos() {
         Map<String, Object> result = new LinkedHashMap<>();
         List<Map<String, Object>> tickets = new ArrayList<>();
+        // 待处理工单（状态0~3）按ID倒序取最近20条
         for (SurveyTicket ticket : ticketMapper.selectList(Wrappers.<SurveyTicket>lambdaQuery()
             .in(SurveyTicket::getStatus, List.of(0, 1, 2, 3))
             .orderByDesc(SurveyTicket::getId)
@@ -112,6 +121,7 @@ public class WorkbenchServiceImpl implements IWorkbenchService {
         result.put("tickets", tickets);
         // [主流程闭环] 仅展示当前登录人可处理的审批待办（指定人/角色池 + 机构范围过滤）
         List<Map<String, Object>> approvalTasks = new ArrayList<>();
+        // 审批待办最多返回20条
         for (ApprovalTaskDto task : approvalService.myPendingTasks()) {
             if (approvalTasks.size() >= 20) {
                 break;

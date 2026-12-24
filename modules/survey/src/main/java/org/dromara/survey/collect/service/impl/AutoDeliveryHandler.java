@@ -60,8 +60,10 @@ public class AutoDeliveryHandler {
         if (event == null || event.versionId() == null) {
             return;
         }
+        // 先写发布事件 Outbox（内部失败仅告警，不影响后续自动下发）
         writeOutbox(event);
         Integer autoDispatch = event.autoDispatch();
+        // 未配置自动下发（auto_dispatch 为 0 或空）直接返回
         if (autoDispatch == null || autoDispatch == 0) {
             return;
         }
@@ -78,6 +80,7 @@ public class AutoDeliveryHandler {
      */
     private void writeOutbox(SurveyPublishedEvent event) {
         try {
+            // 组装发布事件载荷（occurredAt 以毫秒时间戳传递）
             ObjectMapper mapper = JsonUtils.getObjectMapper();
             ObjectNode payload = mapper.createObjectNode();
             payload.put("surveyId", event.surveyId());
@@ -91,6 +94,7 @@ public class AutoDeliveryHandler {
             }
             integrationService.acceptEvent("SURVEY_PUBLISHED", payload.toString());
         } catch (Exception e) {
+            // Outbox 写入失败仅告警，由对账任务补偿
             log.warn("发布事件写入 Outbox 失败 versionId={}: {}", event.versionId(), e.getMessage());
         }
     }
@@ -100,6 +104,7 @@ public class AutoDeliveryHandler {
      */
     private void autoCreateDelivery(SurveyPublishedEvent event, int autoDispatch) {
         SurveyVersion version = versionMapper.selectById(event.versionId());
+        // 仅生效版本允许自动下发
         if (version == null || !VersionStatusEnum.ACTIVE.getCode().equals(version.getStatus())) {
             return;
         }
@@ -111,6 +116,7 @@ public class AutoDeliveryHandler {
         if (exists != null && exists > 0) {
             return;
         }
+        // 解析默认投放配置 JSON，非对象视为非法配置
         JsonNode config = JsonSupport.parse(version.getDispatchDefaultJson());
         if (config == null || !config.isObject()) {
             throw new ServiceException("默认投放配置为空或格式非法");
@@ -121,6 +127,7 @@ public class AutoDeliveryHandler {
         if (targetType == null || StringUtils.isBlank(channelCodes)) {
             throw new ServiceException("默认投放配置缺少投放对象或渠道");
         }
+        // 组装投放任务：任务名统一使用 AUTO_TASK_PREFIX 前缀以便幂等去重
         Date now = new Date();
         SurveyDeliveryDto dto = new SurveyDeliveryDto();
         dto.setSurveyId(version.getSurveyId());
@@ -128,13 +135,16 @@ public class AutoDeliveryHandler {
         dto.setTaskName(AUTO_TASK_PREFIX + (StringUtils.isNotBlank(version.getTitle())
             ? version.getTitle() : "问卷" + version.getSurveyId()));
         dto.setTargetType(targetType);
+        // 目标范围兼容字符串与 JSON 对象两种写法
         JsonNode scopeNode = config.get("targetScope");
         if (scopeNode != null && !scopeNode.isNull()) {
             dto.setTargetScope(scopeNode.isTextual() ? scopeNode.asText() : scopeNode.toString());
         }
         dto.setChannelCodes(channelCodes);
+        // 周期与循环配置直接透传
         dto.setPeriodType(intField(config, "periodType"));
         dto.setCycleType(intField(config, "cycleType"));
+        // 起止时间缺省时回落到版本投放窗口
         dto.setStartTime(dateField(config, "startTime", version.getStartTime()));
         dto.setEndTime(dateField(config, "endTime", version.getEndTime()));
         dto.setSampleTarget(intField(config, "sampleTarget"));
@@ -171,6 +181,7 @@ public class AutoDeliveryHandler {
         if (v == null || v.isNull()) {
             return null;
         }
+        // 兼容数字与纯数字字符串两种配置写法
         if (v.isNumber()) {
             return v.asInt();
         }
@@ -189,6 +200,7 @@ public class AutoDeliveryHandler {
             return null;
         }
         if (v.isArray()) {
+            // 数组形式：去空去空白后以逗号拼接
             List<String> list = new ArrayList<>();
             v.forEach(n -> {
                 if (n != null && !n.isNull() && StringUtils.isNotBlank(n.asText())) {
@@ -215,6 +227,7 @@ public class AutoDeliveryHandler {
         if (StringUtils.isBlank(text)) {
             return fallback;
         }
+        // 截取到秒级后依次尝试常见日期格式，均失败时回退默认值
         String candidate = text.length() > 19 ? text.substring(0, 19) : text;
         for (String pattern : new String[]{"yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd"}) {
             try {

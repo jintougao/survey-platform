@@ -67,6 +67,7 @@ public class SurveyTemplateQuestionServiceImpl implements ISurveyTemplateQuestio
             throw new ServiceException("题目参数不能为空");
         }
         SurveyTemplateVersion version = resolveEditableVersion(templateId, versionId);
+        // id 为空新增，非空修改/排序，最后同步模板题目数
         QuestionSaveResultDto result = dto.getId() == null ? add(version, dto) : update(version, dto);
         syncTemplateQuestionCount(version.getTemplateId(), version.getId());
         return result;
@@ -84,6 +85,7 @@ public class SurveyTemplateQuestionServiceImpl implements ISurveyTemplateQuestio
         SurveyTemplateVersion version = resolveEditableVersion(templateId, versionId);
         Long vid = version.getId();
         List<QuestionSaveResultDto> results = new ArrayList<>();
+        // 批量处理题目：预扫描现有最大题号，新题未传题号时顺延分配
         if (dto.getQuestions() != null) {
             int maxNo = maxQuestionNo(vid);
             for (QuestionSaveDto question : dto.getQuestions()) {
@@ -91,6 +93,7 @@ public class SurveyTemplateQuestionServiceImpl implements ISurveyTemplateQuestio
                     maxNo = Math.max(maxNo, question.getQuestionNo());
                 }
             }
+            // 逐题新增或更新，保持入参顺序
             for (int i = 0; i < dto.getQuestions().size(); i++) {
                 QuestionSaveDto question = dto.getQuestions().get(i);
                 int order = i + 1;
@@ -112,9 +115,11 @@ public class SurveyTemplateQuestionServiceImpl implements ISurveyTemplateQuestio
                 }
                 results.add(saved);
             }
+            // 题目有变更时同步模板题目数
             syncTemplateQuestionCount(version.getTemplateId(), vid);
         }
         Integer logicRuleCount = null;
+        // 逻辑规则按题号解析后全量保存
         if (dto.getLogicRules() != null) {
             List<LogicRuleSaveDto> resolved = resolveLogicRulesByQuestionNo(vid, dto.getLogicRules());
             saveLogicRulesInternal(version, resolved);
@@ -131,17 +136,21 @@ public class SurveyTemplateQuestionServiceImpl implements ISurveyTemplateQuestio
      */
     private QuestionSaveResultDto add(SurveyTemplateVersion version, QuestionSaveDto dto) {
         Long versionId = version.getId();
+        // 校验题号必填为正整数且版本内唯一
         if (dto == null || dto.getQuestionNo() == null || dto.getQuestionNo() < 1) {
             throw new ServiceException("题目序号必须为正整数");
         }
         checkQuestionNoUnique(versionId, dto.getQuestionNo(), null);
         checkQuestionCodeUnique(versionId, dto.getQuestionCode(), null);
 
+        // 复用问卷域题目内容解析（新建或引用题目库）
         Long questionId = questionService.resolveQuestionContent(null, dto);
 
+        // 校验 rule_json 中引用的题号与题型是否合法
         Map<Integer, Integer> typeByNo = loadQuestionNoTypeMap(versionId, null);
         QuestionRuleJsonValidator.validate(dto.getRuleJson(), dto.getQuestionNo(), typeByNo);
 
+        // 构建模板版本题目关系行并落库
         SurveyTemplateVersionQuestion relation = buildRelation(version, dto, questionId, dto.getQuestionNo());
         SurveyAuditHelper.fillCreate(relation);
         templateQuestionMapper.insert(relation);
@@ -157,6 +166,7 @@ public class SurveyTemplateQuestionServiceImpl implements ISurveyTemplateQuestio
             throw new ServiceException("模板题目ID不能为空");
         }
         SurveyTemplateVersionQuestion relation = templateQuestionMapper.selectById(dto.getId());
+        // 校验关系行存在且属于当前版本、未删除
         if (relation == null || !versionId.equals(relation.getVersionId())
             || QuestionEnableEnum.DELETED.getCode().equals(relation.getEnable())) {
             throw new ServiceException("模板题目不存在");
@@ -167,11 +177,13 @@ public class SurveyTemplateQuestionServiceImpl implements ISurveyTemplateQuestio
         }
         int finalQuestionNo = rawQuestionNo;
         Integer previousQuestionNo = relation.getQuestionNo();
+        // 题号/码号唯一校验（排除自身）
         checkQuestionNoUnique(versionId, finalQuestionNo, relation.getId());
         String finalQuestionCode = dto.getQuestionCode() != null
             ? QuestionSaveSupport.trimToNull(dto.getQuestionCode()) : relation.getQuestionCode();
         checkQuestionCodeUnique(versionId, finalQuestionCode, relation.getId());
 
+        // rule_json 校验：未传时沿用原配置
         Map<Integer, Integer> typeByNo = loadQuestionNoTypeMap(versionId, relation.getId());
         var effectiveRuleJson = dto.getRuleJson() != null ? dto.getRuleJson() : JsonSupport.parse(relation.getRuleJson());
         QuestionRuleJsonValidator.validate(effectiveRuleJson, finalQuestionNo, typeByNo);
@@ -217,6 +229,7 @@ public class SurveyTemplateQuestionServiceImpl implements ISurveyTemplateQuestio
         relation.setQuestionId(finalQuestionId);
         SurveyAuditHelper.fillUpdate(relation);
         templateQuestionMapper.updateById(relation);
+        // 题号变更后同步模板逻辑规则中的冗余题号快照
         if (!Objects.equals(previousQuestionNo, finalQuestionNo)) {
             syncLogicRuleQuestionNo(versionId, relation.getId(), finalQuestionNo);
         }
@@ -235,6 +248,7 @@ public class SurveyTemplateQuestionServiceImpl implements ISurveyTemplateQuestio
             throw new ServiceException("题目ID不能为空");
         }
         Long vid = version.getId();
+        // 仅软删关系行（enable=9），并收集待回收的题目库行 ID
         List<SurveyTemplateVersionQuestion> relations = templateQuestionMapper.selectList(
             Wrappers.<SurveyTemplateVersionQuestion>lambdaQuery()
                 .eq(SurveyTemplateVersionQuestion::getVersionId, vid)
@@ -250,6 +264,7 @@ public class SurveyTemplateQuestionServiceImpl implements ISurveyTemplateQuestio
             deletedQuestionIds.add(relation.getQuestionId());
         }
         if (!deletedIds.isEmpty()) {
+            // 清理引用被删题目的模板规则并刷新 logic_flag
             templateLogicRuleMapper.delete(Wrappers.<SurveyTemplateLogicRule>lambdaQuery()
                 .eq(SurveyTemplateLogicRule::getVersionId, vid)
                 .and(w -> w.in(SurveyTemplateLogicRule::getSrcQuestionId, deletedIds)
@@ -257,11 +272,16 @@ public class SurveyTemplateQuestionServiceImpl implements ISurveyTemplateQuestio
             refreshTemplateLogicFlags(vid);
         }
         syncTemplateQuestionCount(version.getTemplateId(), vid);
+        // 回收失去全部引用的题目库行及译文
         questionService.deleteUnreferencedQuestions(deletedQuestionIds);
     }
 
+    /**
+     * 查询模板版本逻辑规则（按规则类型、题号、ID 升序）
+     */
     @Override
     public List<LogicRuleDto> listLogicRules(Long versionId) {
+        // 排除已删除模板版本
         SurveyTemplateVersion version = templateVersionMapper.selectById(versionId);
         if (version == null || Integer.valueOf(9).equals(version.getStatus())) {
             throw new ServiceException("模板版本不存在");
@@ -278,6 +298,9 @@ public class SurveyTemplateQuestionServiceImpl implements ISurveyTemplateQuestio
         return result;
     }
 
+    /**
+     * 全量保存模板版本逻辑规则（仅草稿/启用中的模板版本可编辑）
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void saveLogicRules(Long versionId, List<LogicRuleSaveDto> rules) {
@@ -285,10 +308,15 @@ public class SurveyTemplateQuestionServiceImpl implements ISurveyTemplateQuestio
         saveLogicRulesInternal(version, rules);
     }
 
+    /**
+     * 全量保存模板逻辑规则内部实现：校验构建实体后全量替换并刷新 logic_flag
+     */
     private void saveLogicRulesInternal(SurveyTemplateVersion version, List<LogicRuleSaveDto> rules) {
         Long versionId = version.getId();
         List<LogicRuleSaveDto> ruleList = rules == null ? List.of() : rules;
+        // 全量校验通过后才落库，失败整单回滚
         TemplateRuleBuildResult result = validateAndBuildTemplateRules(version, ruleList);
+        // 全量替换：物理删除旧规则 + 批量插入
         templateLogicRuleMapper.delete(Wrappers.<SurveyTemplateLogicRule>lambdaQuery()
             .eq(SurveyTemplateLogicRule::getVersionId, versionId));
         for (SurveyTemplateLogicRule entity : result.entities()) {
@@ -307,6 +335,7 @@ public class SurveyTemplateQuestionServiceImpl implements ISurveyTemplateQuestio
         if (dto == null) {
             throw new ServiceException("版本设置不能为空");
         }
+        // 逐项校验并覆盖可编辑设置，未传字段保持不变
         if (dto.getAnonymous() != null) {
             QuestionSaveSupport.validateBinaryFlag(dto.getAnonymous(), "默认匿名设置非法");
             version.setAnonymous(dto.getAnonymous());
@@ -338,6 +367,7 @@ public class SurveyTemplateQuestionServiceImpl implements ISurveyTemplateQuestio
             && (version.getBizKeyType() == null || version.getBizKeyType() == 0)) {
             throw new ServiceException("按就诊批次限制时必须配置业务标识类型");
         }
+        // 同步模板版本布局与标题/备注名
         if (dto.getLayoutJson() != null) {
             version.setLayoutJson(dto.getLayoutJson());
         }
@@ -355,6 +385,7 @@ public class SurveyTemplateQuestionServiceImpl implements ISurveyTemplateQuestio
      * 按模板ID（+可选版本ID）解析可编辑的模板版本；不传 versionId 时取模板当前启用版本
      */
     private SurveyTemplateVersion resolveEditableVersion(Long templateId, Long versionId) {
+        // 模板须存在且未删除，目标版本需归属当前模板
         SurveyTemplate template = templateId == null ? null : templateMapper.selectById(templateId);
         if (template == null || Integer.valueOf(9).equals(template.getStatus())) {
             throw new ServiceException("模板不存在");
@@ -436,6 +467,7 @@ public class SurveyTemplateQuestionServiceImpl implements ISurveyTemplateQuestio
      * 按模板逻辑规则刷新涉及题目的 logic_flag
      */
     private void refreshTemplateLogicFlags(Long versionId) {
+        // 先全部清零，再按现存规则涉及题目置 1
         templateQuestionMapper.update(null, Wrappers.<SurveyTemplateVersionQuestion>lambdaUpdate()
             .set(SurveyTemplateVersionQuestion::getLogicFlag, 0)
             .eq(SurveyTemplateVersionQuestion::getVersionId, versionId));
@@ -465,6 +497,7 @@ public class SurveyTemplateQuestionServiceImpl implements ISurveyTemplateQuestio
      */
     private TemplateRuleBuildResult validateAndBuildTemplateRules(SurveyTemplateVersion version,
                                                                   List<LogicRuleSaveDto> ruleList) {
+        // 加载关系行并经问卷域批量读取题目内容（题型/选项）用于规则校验
         Long versionId = version.getId();
         List<SurveyTemplateVersionQuestion> relations = templateQuestionMapper.selectList(
             Wrappers.<SurveyTemplateVersionQuestion>lambdaQuery()
@@ -511,6 +544,9 @@ public class SurveyTemplateQuestionServiceImpl implements ISurveyTemplateQuestio
     private record TemplateRuleBuildResult(List<SurveyTemplateLogicRule> entities) {
     }
 
+    /**
+     * 模板逻辑规则实体转 DTO
+     */
     private LogicRuleDto toLogicRuleDto(SurveyTemplateLogicRule entity) {
         LogicRuleDto dto = new LogicRuleDto();
         dto.setId(entity.getId());
@@ -647,6 +683,7 @@ public class SurveyTemplateQuestionServiceImpl implements ISurveyTemplateQuestio
      * 同步模板题目数量到模板表
      */
     private void syncTemplateQuestionCount(Long templateId, Long versionId) {
+        // 统计目标版本（优先模板当前启用版本）启用题数，变化时才回写
         SurveyTemplate template = templateMapper.selectById(templateId);
         if (template == null) {
             return;

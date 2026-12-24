@@ -65,6 +65,7 @@ public class SurveyMetricServiceImpl extends AbstractCrudService<SurveyMetricMap
         if (metric == null) {
             throw new ServiceException("指标口径不存在");
         }
+        // 解析配置的问卷ID列表（兼容 JSON 数组字符串，忽略非法值）
         List<Long> surveyIds = new ArrayList<>();
         if (StringUtils.isNotBlank(metric.getSurveyIds())) {
             String raw = metric.getSurveyIds().replace("[", "").replace("]", "").replace("\"", "");
@@ -78,11 +79,13 @@ public class SurveyMetricServiceImpl extends AbstractCrudService<SurveyMetricMap
                 }
             }
         }
+        // 仅统计未删除且已提交的答卷
         List<SurveyAnswer> answers = answerMapper.selectList(Wrappers.<SurveyAnswer>lambdaQuery()
             .in(!surveyIds.isEmpty(), SurveyAnswer::getSurveyId, surveyIds)
             .eq(SurveyAnswer::getEnable, 0)
             .eq(SurveyAnswer::getStatus, 1));
         long valid = answers.stream().filter(a -> Integer.valueOf(1).equals(a.getValidFlag())).count();
+        // 指标类型：1 满意度均值（默认）/ 2 回收量 / 3 有效率
         int type = metric.getMetricType() == null ? 1 : metric.getMetricType();
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("metricCode", metric.getMetricCode());
@@ -90,6 +93,7 @@ public class SurveyMetricServiceImpl extends AbstractCrudService<SurveyMetricMap
         result.put("totalCount", answers.size());
         result.put("validCount", valid);
         result.put("computedAt", new Date());
+        // 按指标类型计算：2=回收量，3=有效率（有效数/总数×100），其余=满意度均值
         if (type == 2) {
             result.put("value", (long) answers.size());
         } else if (type == 3) {
@@ -97,6 +101,7 @@ public class SurveyMetricServiceImpl extends AbstractCrudService<SurveyMetricMap
                 : BigDecimal.valueOf(valid).multiply(BigDecimal.valueOf(100))
                 .divide(BigDecimal.valueOf(answers.size()), 2, RoundingMode.HALF_UP));
         } else {
+            // 默认口径：满意度分值均值（忽略未打分答卷）
             BigDecimal sum = BigDecimal.ZERO;
             int count = 0;
             for (SurveyAnswer a : answers) {
@@ -118,6 +123,7 @@ public class SurveyMetricServiceImpl extends AbstractCrudService<SurveyMetricMap
             throw new ServiceException("指标编码不能为空");
         }
         if (dto.getId() == null) {
+            // 新增场景：校验编码唯一性并填充默认版本号
             Long count = baseMapper.selectCount(Wrappers.<SurveyMetric>lambdaQuery()
                 .eq(SurveyMetric::getMetricCode, dto.getMetricCode()));
             if (count != null && count > 0) {

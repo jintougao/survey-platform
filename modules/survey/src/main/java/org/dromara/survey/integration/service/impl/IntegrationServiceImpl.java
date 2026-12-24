@@ -126,8 +126,10 @@ public class IntegrationServiceImpl implements IIntegrationService {
         Date now = new Date();
         Long userId = LoginHelper.getUserId();
         entity.setId(null);
+        // 自动生成 appKey（ak+24 位随机串）与 appSecret（40 位随机串）
         entity.setAppKey("ak" + RandomUtil.randomString(24));
         entity.setAppSecret(RandomUtil.randomString(40));
+        // 默认启用（status=0）、默认限流 100 次/分
         if (entity.getStatus() == null) {
             entity.setStatus(0);
         }
@@ -152,6 +154,7 @@ public class IntegrationServiceImpl implements IIntegrationService {
             throw new ServiceException("应用不存在");
         }
         SurveyOpenApp entity = MapstructUtils.convert(dto, SurveyOpenApp.class);
+        // 保留原有 appKey 与 appSecret，仅更新其余配置字段
         entity.setAppKey(exist.getAppKey());
         // 密钥仅通过轮换接口变更，编辑应用时忽略前端回传（可能是脱敏后的 **** 串）
         entity.setAppSecret(exist.getAppSecret());
@@ -189,6 +192,7 @@ public class IntegrationServiceImpl implements IIntegrationService {
      */
     @Override
     public SurveyWebhookConfigDto getWebhook() {
+        // 单配置表：取最新一条配置记录
         SurveyWebhookConfig config = webhookMapper.selectOne(Wrappers.<SurveyWebhookConfig>lambdaQuery()
             .orderByDesc(SurveyWebhookConfig::getId).last("limit 1"));
         return config == null ? null : MapstructUtils.convert(config, SurveyWebhookConfigDto.class);
@@ -202,17 +206,20 @@ public class IntegrationServiceImpl implements IIntegrationService {
         if (dto == null) {
             throw new ServiceException("参数不能为空");
         }
+        // 单配置表：存在则更新，不存在则新建
         SurveyWebhookConfig exist = webhookMapper.selectOne(Wrappers.<SurveyWebhookConfig>lambdaQuery()
             .orderByDesc(SurveyWebhookConfig::getId).last("limit 1"));
         Date now = new Date();
         SurveyWebhookConfig entity = exist == null ? new SurveyWebhookConfig() : exist;
         entity.setCallbackUrl(dto.getCallbackUrl());
+        // 未传入签名密钥时自动生成 32 位随机串
         entity.setSignSecret(StringUtils.isNotBlank(dto.getSignSecret()) ? dto.getSignSecret() : RandomUtil.randomString(32));
         entity.setEvents(dto.getEvents());
         entity.setEnabled(dto.getEnabled() == null ? 1 : dto.getEnabled());
         entity.setUpdater(LoginHelper.getUserId());
         entity.setUpdateTime(now);
         if (exist == null) {
+            // 首次创建补齐创建人与创建时间
             entity.setCreator(LoginHelper.getUserId());
             entity.setCreateTime(now);
             webhookMapper.insert(entity);
@@ -232,6 +239,7 @@ public class IntegrationServiceImpl implements IIntegrationService {
         if (config == null || StringUtils.isBlank(config.getCallbackUrl())) {
             throw new ServiceException("请先配置 Webhook 回调地址");
         }
+        // 立即同步投递一条 webhook.test 测试事件（不进入 Outbox）
         deliverWebhook(config, "webhook.test", "{\"message\":\"webhook test\"}", 0, null);
     }
 
@@ -325,6 +333,7 @@ public class IntegrationServiceImpl implements IIntegrationService {
         if (rule == null) {
             throw new ServiceException("事件规则不存在");
         }
+        // 写入待发送事件队列（status=0），由 dispatchOutbox 异步投递
         SurveyEventOutbox outbox = new SurveyEventOutbox();
         outbox.setEventType(rule.getEventCode());
         outbox.setAggregateId(rule.getTargetId() == null ? "simulate" : String.valueOf(rule.getTargetId()));
@@ -343,10 +352,12 @@ public class IntegrationServiceImpl implements IIntegrationService {
         long start = System.currentTimeMillis();
         int status = 200;
         try {
+            // 缺少任一鉴权参数直接拒绝
             if (StringUtils.isBlank(appKey) || StringUtils.isBlank(timestamp) || StringUtils.isBlank(nonce)
                 || StringUtils.isBlank(sign)) {
                 throw new ServiceException("缺少鉴权参数", 40001);
             }
+            // 查询应用并校验启用状态与有效期
             SurveyOpenApp app = appMapper.selectOne(Wrappers.<SurveyOpenApp>lambdaQuery()
                 .eq(SurveyOpenApp::getAppKey, appKey).last("limit 1"));
             if (app == null || Integer.valueOf(1).equals(app.getStatus())) {
@@ -355,9 +366,11 @@ public class IntegrationServiceImpl implements IIntegrationService {
             if (app.getExpireTime() != null && new Date().after(app.getExpireTime())) {
                 throw new ServiceException("应用已过期", 40101);
             }
+            // IP 白名单校验
             if (!ipAllowed(app.getIpWhitelist(), clientIp)) {
                 throw new ServiceException("IP 不在白名单", 40301);
             }
+            // 时间戳必须是数字，后续再校验 ±300s 时间窗
             long ts;
             try {
                 ts = Long.parseLong(timestamp);
@@ -379,6 +392,7 @@ public class IntegrationServiceImpl implements IIntegrationService {
             }
             // nonce 防重放：进程内缓存 TTL 600s，重复 nonce 拒绝
             long nowMs = System.currentTimeMillis();
+            // 惰性清理过期 nonce 后原子写入当前 nonce，已存在则判定为重放
             nonceCache.entrySet().removeIf(e -> nowMs - e.getValue() > NONCE_TTL_MS);
             if (nonceCache.putIfAbsent(appKey + ":" + nonce, nowMs) != null) {
                 throw new ServiceException("nonce 重复", 40104);
@@ -388,6 +402,7 @@ public class IntegrationServiceImpl implements IIntegrationService {
             String bucketKey = appKey + "|" + (path == null ? "" : path) + "|" + minute;
             int limit = resolveRateLimit(app, path);
             AtomicInteger counter = rateCounters.computeIfAbsent(bucketKey, k -> new AtomicInteger());
+            // 当前分钟窗口计数超过限额则拒绝（42901）
             if (counter.incrementAndGet() > limit) {
                 throw new ServiceException("触发限流（限额 " + limit + " 次/分）", 42901);
             }
@@ -395,9 +410,11 @@ public class IntegrationServiceImpl implements IIntegrationService {
             rateCounters.keySet().removeIf(k -> !k.endsWith("|" + minute));
             return toAppDto(app);
         } catch (ServiceException e) {
+            // 业务异常取错误码作为响应状态，异常继续向上抛出
             status = e.getCode() == null ? 500 : e.getCode();
             throw e;
         } finally {
+            // 无论验签成功与否都写入调用日志，供审计查询；日志失败不影响主流程
             SurveyOpenCallLog log = new SurveyOpenCallLog();
             log.setAppKey(appKey);
             log.setApiPath(path);
@@ -430,9 +447,11 @@ public class IntegrationServiceImpl implements IIntegrationService {
         if (pending.isEmpty()) {
             return 0;
         }
+        // 取最新启用的 Webhook 配置
         SurveyWebhookConfig config = webhookMapper.selectOne(Wrappers.<SurveyWebhookConfig>lambdaQuery()
             .eq(SurveyWebhookConfig::getEnabled, 1).orderByDesc(SurveyWebhookConfig::getId).last("limit 1"));
         int sent = 0;
+        // 逐条投递：成功置已发送，失败累加重试次数并按退避策略重排重试时间
         for (SurveyEventOutbox outbox : pending) {
             Date now = new Date();
             // 未配置/未启用 Webhook：事件直接消费为已发送，避免待发送队列无限积压
@@ -446,12 +465,14 @@ public class IntegrationServiceImpl implements IIntegrationService {
             }
             int retryCount = outbox.getRetryCount() == null ? 0 : outbox.getRetryCount();
             int code = deliverWebhook(config, outbox.getEventType(), outbox.getPayload(), retryCount, outbox.getId());
+            // 2xx 视为投递成功并清空下次重试时间
             if (code >= 200 && code < 300) {
                 outbox.setStatus(1);
                 outbox.setSentTime(now);
                 outbox.setNextRetryTime(null);
                 sent++;
             } else {
+                // 非 2xx 或异常：累加重试次数，达上限标记失败，否则按退避策略延后重试
                 retryCount++;
                 outbox.setRetryCount(retryCount);
                 outbox.setSentTime(null);
@@ -488,6 +509,7 @@ public class IntegrationServiceImpl implements IIntegrationService {
     /** 接收业务事件（写 Outbox 待投递） */
     @Override
     public void acceptEvent(String eventCode, String payload) {
+        // 写入待发送 Outbox（status=0），next_retry_time 置为当前以便立即投递
         SurveyEventOutbox outbox = new SurveyEventOutbox();
         outbox.setEventType(eventCode);
         outbox.setPayload(payload == null ? "{}" : payload);
@@ -509,10 +531,12 @@ public class IntegrationServiceImpl implements IIntegrationService {
         int result = 1;
         String error = null;
         try {
+            // 构造统一信封并按 timestamp.rawBody 计算签名，生成幂等事件 ID
             long timestamp = System.currentTimeMillis() / 1000L;
             String eventId = webhookId != null ? String.valueOf(webhookId) : UUID.randomUUID().toString();
             String rawBody = buildWebhookEnvelope(eventId, event, timestamp, payload);
             String sign = hmacSha256(config.getSignSecret(), timestamp + "." + rawBody);
+            // 连接超时 3s、请求超时 5s，同步等待响应
             HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
             HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(config.getCallbackUrl()))
                 .timeout(Duration.ofSeconds(5))
@@ -525,11 +549,14 @@ public class IntegrationServiceImpl implements IIntegrationService {
                 .POST(HttpRequest.BodyPublishers.ofString(rawBody, StandardCharsets.UTF_8));
             HttpResponse<String> response = client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
             code = response.statusCode();
+            // 2xx 记为成功（result=0），其余记为失败
             result = code >= 200 && code < 300 ? 0 : 1;
         } catch (Exception e) {
+            // 网络异常/超时统一记为 code=-1、result=1
             error = e.getMessage() == null ? "推送失败" : e.getMessage();
             code = -1;
         }
+        // 无论成功失败都写入投递日志
         SurveyWebhookLog log = new SurveyWebhookLog();
         log.setEvent(event);
         log.setCallbackUrl(config.getCallbackUrl());
@@ -552,6 +579,7 @@ public class IntegrationServiceImpl implements IIntegrationService {
         envelope.put("event", event == null ? "" : event);
         envelope.put("timestamp", timestamp);
         JsonNode dataNode;
+        // data 优先解析为 JSON 节点，负载非法 JSON 时降级为文本节点
         try {
             dataNode = StringUtils.isBlank(payload) ? mapper.createObjectNode() : mapper.readTree(payload);
         } catch (Exception e) {
@@ -566,6 +594,7 @@ public class IntegrationServiceImpl implements IIntegrationService {
      */
     private SurveyOpenAppDto toAppDto(SurveyOpenApp app) {
         SurveyOpenAppDto dto = MapstructUtils.convert(app, SurveyOpenAppDto.class);
+        // 密钥仅保留前 4 位与后 4 位，中间以 **** 脱敏展示
         if (dto != null && dto.getAppSecret() != null && dto.getAppSecret().length() > 8) {
             dto.setAppSecret(dto.getAppSecret().substring(0, 4) + "****" + dto.getAppSecret().substring(dto.getAppSecret().length() - 4));
         }
@@ -582,6 +611,7 @@ public class IntegrationServiceImpl implements IIntegrationService {
         if (eventType == null) {
             return false;
         }
+        // 逗号分隔，忽略大小写与首尾空白匹配事件编码
         for (String item : events.split(",")) {
             if (eventType.equalsIgnoreCase(item.trim())) {
                 return true;
@@ -594,6 +624,7 @@ public class IntegrationServiceImpl implements IIntegrationService {
      * 退避重试间隔：1m / 5m / 30m / 2h
      */
     private long backoffMillis(int retryCount) {
+        // 第 1~3 次失败分别间隔 1m/5m/30m，其余统一 2h
         return switch (retryCount) {
             case 1 -> 60_000L;
             case 2 -> 300_000L;
@@ -610,6 +641,7 @@ public class IntegrationServiceImpl implements IIntegrationService {
         if (path == null) {
             return appLimit;
         }
+        // 按接口取更严格上限：答卷提交 50、工单创建 30、问卷列表 100 次/分
         if (path.startsWith("/open/survey/answer/")) {
             return Math.min(appLimit, 50);
         }
@@ -626,6 +658,7 @@ public class IntegrationServiceImpl implements IIntegrationService {
      * IP 白名单校验：支持逗号/分号/空白分隔的单个 IP 或 IPv4 CIDR；空白表示不限制
      */
     private boolean ipAllowed(String whitelist, String clientIp) {
+        // 白名单为空表示不限制 IP
         if (StringUtils.isBlank(whitelist)) {
             return true;
         }
@@ -633,9 +666,11 @@ public class IntegrationServiceImpl implements IIntegrationService {
             return false;
         }
         String ip = clientIp.trim();
+        // 去掉 IPv4-mapped IPv6 前缀（::ffff:）
         if (ip.startsWith("::ffff:")) {
             ip = ip.substring("::ffff:".length());
         }
+        // 逐条匹配：含 "/" 按 CIDR 网段判定，否则按精确 IP 比较
         for (String rule : whitelist.split("[,;\\s]+")) {
             if (StringUtils.isBlank(rule)) {
                 continue;
@@ -655,6 +690,7 @@ public class IntegrationServiceImpl implements IIntegrationService {
      * 判断 IPv4 地址是否命中 CIDR 网段
      */
     private boolean cidrMatches(String cidr, String ip) {
+        // 校验 CIDR 格式（a.b.c.d/prefix）与前缀范围 0–32
         String[] parts = cidr.split("/");
         if (parts.length != 2) {
             return false;
@@ -673,6 +709,7 @@ public class IntegrationServiceImpl implements IIntegrationService {
         if (prefix < 0 || prefix > 32) {
             return false;
         }
+        // 计算前缀掩码后比较网络位是否一致
         long mask = prefix == 0 ? 0L : (0xFFFFFFFFL << (32 - prefix)) & 0xFFFFFFFFL;
         return (ipNum & mask) == (netNum & mask);
     }
@@ -684,6 +721,7 @@ public class IntegrationServiceImpl implements IIntegrationService {
         if (ip == null) {
             return -1L;
         }
+        // 四段十进制，每段 0–255，非法地址返回 -1
         String[] parts = ip.trim().split("\\.");
         if (parts.length != 4) {
             return -1L;
@@ -708,6 +746,7 @@ public class IntegrationServiceImpl implements IIntegrationService {
      */
     private String sha256Hex(String value) {
         try {
+            // 摘要失败返回空串，后续签名比对自然失败
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             byte[] bytes = digest.digest(value.getBytes(StandardCharsets.UTF_8));
             StringBuilder sb = new StringBuilder(bytes.length * 2);
@@ -725,6 +764,7 @@ public class IntegrationServiceImpl implements IIntegrationService {
      */
     private String hmacSha256(String secret, String data) {
         try {
+            // 签名计算失败返回空串，由调用方比对判定失败
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec((secret == null ? "" : secret).getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
             byte[] bytes = mac.doFinal(data.getBytes(StandardCharsets.UTF_8));

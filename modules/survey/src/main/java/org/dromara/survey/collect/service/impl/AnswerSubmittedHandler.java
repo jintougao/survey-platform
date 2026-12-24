@@ -42,6 +42,7 @@ public class AnswerSubmittedHandler {
             return;
         }
         try {
+            // 组装 survey.submit 事件载荷：渠道缺省回退为 H5_LINK
             ObjectMapper mapper = JsonUtils.getObjectMapper();
             ObjectNode submitPayload = mapper.createObjectNode();
             submitPayload.put("surveyId", event.surveyId());
@@ -51,6 +52,7 @@ public class AnswerSubmittedHandler {
             submitPayload.put("channel", event.channelCode() == null ? "H5_LINK" : event.channelCode());
             integrationService.acceptEvent("survey.submit", submitPayload.toString());
 
+            // 投放任务样本达标时追加 sample.reached 事件，回查任务获取最新回收量与目标样本量
             if (event.sampleReached() && event.deliveryId() != null) {
                 SurveyDelivery delivery = deliveryMapper.selectById(event.deliveryId());
                 if (delivery != null) {
@@ -64,6 +66,7 @@ public class AnswerSubmittedHandler {
                 }
             }
         } catch (Exception e) {
+            // 失败仅记录告警不向上抛出：主事务已提交，由对账任务补偿 Outbox
             log.warn("答卷提交事件写入 Outbox 失败 answerId={}: {}", event.answerId(), e.getMessage());
         }
     }

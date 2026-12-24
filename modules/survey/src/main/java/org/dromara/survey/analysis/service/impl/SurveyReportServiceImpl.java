@@ -51,6 +51,7 @@ public class SurveyReportServiceImpl extends AbstractCrudService<SurveyReportMap
         }
         Date now = new Date();
         SurveyReport entity = new SurveyReport();
+        // 报告名称缺省按生成时间自动命名
         entity.setReportName(StringUtils.isBlank(dto.getReportName())
             ? "满意度分析报告-" + new SimpleDateFormat("yyyyMMddHHmm").format(now) : dto.getReportName());
         entity.setAnalysisType(dto.getAnalysisType());
@@ -60,12 +61,14 @@ public class SurveyReportServiceImpl extends AbstractCrudService<SurveyReportMap
         entity.setSurveyId(dto.getSurveyId());
         entity.setPeriodType(dto.getPeriodType());
         entity.setPeriod(dto.getPeriod());
+        // 模板生成报告：初始为未人工编辑状态，模型名标记为模板生成器
         entity.setSampleFlag(1);
         entity.setManualEdited(0);
         entity.setModelName("template-generator");
         entity.setStatus(1);
         entity.setContent(buildContent(dto));
         entity.setFinishedTime(now);
+        // 补齐创建人/更新人等审计字段
         Long userId = LoginHelper.getUserId();
         entity.setCreator(userId);
         entity.setUpdater(userId);
@@ -85,6 +88,7 @@ public class SurveyReportServiceImpl extends AbstractCrudService<SurveyReportMap
             throw new ServiceException("报告不存在");
         }
         entity.setContent(content);
+        // 人工编辑后标记 manualEdited=1
         entity.setManualEdited(1);
         entity.setUpdater(LoginHelper.getUserId());
         entity.setUpdateTime(new Date());
@@ -98,6 +102,7 @@ public class SurveyReportServiceImpl extends AbstractCrudService<SurveyReportMap
         if (entity == null) {
             throw new ServiceException("报告不存在");
         }
+        // 生成打印就绪 HTML：转义特殊字符并将换行转为 <br/>
         String html = "<html><head><meta charset=\"utf-8\"><title>" + safe(entity.getReportName()) + "</title></head><body>"
             + "<h1>" + safe(entity.getReportName()) + "</h1>"
             + "<div>" + safe(entity.getContent()).replace("\n", "<br/>") + "</div>"
@@ -117,19 +122,23 @@ public class SurveyReportServiceImpl extends AbstractCrudService<SurveyReportMap
         sb.append("## 报告范围\n");
         sb.append("- 分析类型：").append(dto.getAnalysisType()).append("\n");
         sb.append("- 期间：").append(dto.getPeriod()).append("\n");
+        // 报告范围：按全院或指定科室拼接范围信息
         if (dto.getScopeType() != null && dto.getScopeType() == 2) {
             sb.append("- 科室：").append(dto.getScopeDeptName()).append("\n");
         }
+        // 分析口径：指定问卷；科室范围(scopeType=2)时限定科室
         MultiDimQueryDto query = new MultiDimQueryDto();
         query.setSurveyId(dto.getSurveyId());
         if (dto.getScopeType() != null && dto.getScopeType() == 2) {
             query.setDeptId(dto.getScopeDeptId());
         }
         sb.append("\n## 核心指标\n");
+        // 核心指标取多维分析总览（回收量/有效量/满意度均值）
         MultiDimOverviewDto overview = analysisService.overview(query);
         sb.append("- 回收量：").append(overview.getTotalCount()).append("\n");
         sb.append("- 有效答卷：").append(overview.getValidCount()).append("\n");
         sb.append("- 平均满意度：").append(overview.getAvgSatisfaction()).append("\n");
+        // 指定问卷时追加逐题作答统计
         if (dto.getSurveyId() != null) {
             SurveyStatDto stat = statService.stat(dto.getSurveyId(), null);
             sb.append("\n## 题目统计\n");

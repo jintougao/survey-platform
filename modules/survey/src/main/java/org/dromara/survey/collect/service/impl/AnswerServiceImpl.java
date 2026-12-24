@@ -133,6 +133,7 @@ public class AnswerServiceImpl implements IAnswerService {
     /** 入口解析（链接校验 + 状态） */
     @Override
     public SurveyEntryDto entry(String linkNo) {
+        // 按入口编号取链接，并校验启用状态与有效期
         SurveyLink link = linkMapper.selectOne(Wrappers.<SurveyLink>lambdaQuery()
             .eq(SurveyLink::getLinkNo, linkNo)
             .last("limit 1"));
@@ -143,6 +144,7 @@ public class AnswerServiceImpl implements IAnswerService {
         if (link.getExpireTime() != null && now.after(link.getExpireTime())) {
             throw new ServiceException("链接已过期");
         }
+        // 问卷不存在或已删除时入口不可用
         SurveyInfo survey = surveyInfoMapper.selectById(link.getSurveyId());
         if (survey == null || SurveyStatusEnum.DELETED.getCode().equals(survey.getStatus())) {
             throw new ServiceException("问卷不存在");
@@ -152,6 +154,7 @@ public class AnswerServiceImpl implements IAnswerService {
         dto.setTitle(survey.getTitle());
         dto.setCoverImage(survey.getCoverImage());
         SurveyVersion version = survey.getActiveVersionId() == null ? null : versionMapper.selectById(survey.getActiveVersionId());
+        // 当前无生效版本 → 入口直接置为已失效
         if (version == null || !VersionStatusEnum.ACTIVE.getCode().equals(version.getStatus())) {
             dto.setEntryStatus(3);
             dto.setEntryStatusLabel("已失效");
@@ -160,6 +163,7 @@ public class AnswerServiceImpl implements IAnswerService {
         dto.setVersionId(version.getId());
         dto.setDescription(version.getDescription());
         dto.setAnonymityLevel(version.getAnonymityLevel());
+        // 按当前时间判定入口状态：未开始 / 已结束 / 进行中
         if (version.getStartTime() != null && now.before(version.getStartTime())) {
             dto.setEntryStatus(1);
             dto.setEntryStatusLabel("未开始");
@@ -170,6 +174,7 @@ public class AnswerServiceImpl implements IAnswerService {
             dto.setEntryStatus(0);
             dto.setEntryStatusLabel("进行中");
         }
+        // 剩余天数按自然日向上取整
         if (version.getEndTime() != null) {
             long remainMs = version.getEndTime().getTime() - now.getTime();
             dto.setRemainingDays(remainMs <= 0 ? 0 : (remainMs + 86_399_999L) / 86_400_000L);
@@ -182,6 +187,7 @@ public class AnswerServiceImpl implements IAnswerService {
     public AppSurveyDetailDto detail(Long surveyId, Integer lang) {
         SurveyInfo survey = requirePublishedSurvey(surveyId);
         SurveyVersion version = requireActiveVersion(survey);
+        // 汇总版本配置、题目、逻辑规则与多语言文本
         AppSurveyDetailDto dto = new AppSurveyDetailDto();
         dto.setSurveyId(surveyId);
         dto.setVersionId(version.getId());
@@ -217,6 +223,7 @@ public class AnswerServiceImpl implements IAnswerService {
     private void fillTexts(AppSurveyDetailDto dto, SurveyVersion version) {
         Map<Integer, List<SurveyTextDto>> grouped = new LinkedHashMap<>();
         List<SurveyTextDto> all = textService.listTexts(version.getId());
+        // 仅纳入翻译已确认、非空且属于支持语言的文本，按语言分组
         for (SurveyTextDto item : all) {
             if (!Integer.valueOf(TRANSLATE_CONFIRMED).equals(item.getTranslateStatus())
                 || StringUtils.isBlank(item.getText())) {
@@ -229,8 +236,10 @@ public class AnswerServiceImpl implements IAnswerService {
             grouped.computeIfAbsent(itemLang, k -> new ArrayList<>()).add(item);
         }
         try {
+            // 序列化体积超阈值时降级：仅保留当前语言与默认语言
             long bytes = JsonUtils.toJsonString(grouped).getBytes(StandardCharsets.UTF_8).length;
             if (bytes > textsInlineMaxBytes) {
+                // 降级：优先保留当前语言，再兜底默认语言
                 Map<Integer, List<SurveyTextDto>> slim = new LinkedHashMap<>();
                 List<SurveyTextDto> cur = grouped.get(dto.getCurrentLang());
                 if (cur != null) {
@@ -246,6 +255,7 @@ public class AnswerServiceImpl implements IAnswerService {
                 dto.setTextsPartial(false);
             }
         } catch (Exception e) {
+            // 序列化失败不影响文本返回，按非降级处理
             dto.setTextsPartial(false);
         }
         dto.setTexts(grouped);
@@ -260,10 +270,12 @@ public class AnswerServiceImpl implements IAnswerService {
         int targetLang = lang != null ? lang : defaultLang;
         List<Integer> supported = version.getSupportLangs() == null || version.getSupportLangs().isEmpty()
             ? List.of(defaultLang) : version.getSupportLangs();
+        // 校验目标语言是否在版本支持范围内
         if (!supported.contains(targetLang)) {
             throw new ServiceException("不支持的语言码: " + targetLang);
         }
         List<SurveyTextDto> result = new ArrayList<>();
+        // 仅返回目标语言下翻译已确认的非空文本
         for (SurveyTextDto item : textService.listTexts(version.getId())) {
             if (targetLang == (item.getLang() == null ? -1 : item.getLang())
                 && Integer.valueOf(TRANSLATE_CONFIRMED).equals(item.getTranslateStatus())
@@ -278,19 +290,24 @@ public class AnswerServiceImpl implements IAnswerService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public AnswerSubmitResultDto submit(Long surveyId, AnswerSubmitDto dto, String clientIp) {
+        // 校验问卷已发布且当前生效版本处于投放窗口内
         SurveyInfo survey = requirePublishedSurvey(surveyId);
         SurveyVersion version = requireActiveVersion(survey);
+        // 解析作答主体：匿名版本或未登录按问卷+IP 派生匿名标识，登录主体按用户ID
         LoginUser loginUser = currentLoginUser();
         Long userId = loginUser == null ? null : loginUser.getUserId();
         boolean anonymous = isAnonymous(version) || userId == null;
         String anonKey = deriveAnonKey(surveyId, clientIp);
         String subject = anonymous ? "A:" + anonKey : "U:" + userId;
+        // 提交频控：IP 维度 20/分 + 主体维度 5/分与 30/时
         rateLimiter.checkSubmit(clientIp == null ? "unknown" : clientIp, subject);
 
+        // 就诊类型取值范围 1~5
         if (dto.getVisitType() != null && (dto.getVisitType() < 1 || dto.getVisitType() > 5)) {
             throw new ServiceException("就诊类型不合法");
         }
 
+        // 加载版本启用题目并按题号排序，构建关系ID/题号索引与题目内容映射
         List<SurveyVersionQuestion> relations = relationMapper.selectList(
             Wrappers.<SurveyVersionQuestion>lambdaQuery()
                 .eq(SurveyVersionQuestion::getVersionId, version.getId())
@@ -309,6 +326,7 @@ public class AnswerServiceImpl implements IAnswerService {
             questionMapper.selectBatchIds(questionIds).forEach(q -> questionMap.put(q.getId(), q));
         }
         List<LogicRule> engineRules = new ArrayList<>();
+        // 将逻辑规则与题目转换为引擎模型，供逻辑路径重算使用
         for (SurveyLogicRule rule : logicRuleMapper.selectList(Wrappers.<SurveyLogicRule>lambdaQuery()
             .eq(SurveyLogicRule::getVersionId, version.getId()))) {
             engineRules.add(new LogicRule(rule.getRuleType() == null ? 0 : rule.getRuleType(),
@@ -331,6 +349,7 @@ public class AnswerServiceImpl implements IAnswerService {
         Map<Integer, AnswerValue> answersByNo = new HashMap<>();
         Map<Integer, AnswerItemDto> itemsByNo = new HashMap<>();
         List<Long> unknownIds = new ArrayList<>();
+        // 按关系ID匹配题目：未匹配的题号收集后统一报错，同一题号重复提交直接拒绝
         if (dto.getAnswers() != null) {
             for (AnswerItemDto item : dto.getAnswers()) {
                 if (item == null) {
@@ -349,6 +368,7 @@ public class AnswerServiceImpl implements IAnswerService {
                 itemsByNo.put(no, item);
             }
         }
+        // 全部题目均无法匹配说明版本已变更；部分不匹配提示首条不存在题目
         if (!unknownIds.isEmpty()) {
             if (answersByNo.isEmpty()) {
                 throw new ServiceException("问卷已更新，请重新作答");
@@ -356,6 +376,7 @@ public class AnswerServiceImpl implements IAnswerService {
             throw new ServiceException("题目不存在: " + unknownIds.get(0));
         }
 
+        // 重算逻辑路径，校验提交中未到达/隐藏题目不得携带答案
         ParamContext paramCtx = new ParamContext("PUBLIC",
             loginUser == null ? null : loginUser.getDeptId(),
             loginUser == null ? null : loginUser.getDeptName(), null, null, Map.of());
@@ -368,6 +389,7 @@ public class AnswerServiceImpl implements IAnswerService {
                 throw new ServiceException("作答路径不合法：包含未到达题目的答案");
             }
         }
+        // 提取本次有效可见、必答与可达题号集合
         Set<Integer> visibleNos = new HashSet<>(path.effectiveVisibleNos());
         Set<Integer> requiredNos = new HashSet<>(path.effectiveRequiredNos());
         Set<Integer> reachedNos = new HashSet<>(path.reachedNos());
@@ -380,6 +402,7 @@ public class AnswerServiceImpl implements IAnswerService {
         BigDecimal fullScore = BigDecimal.ZERO;
         for (SurveyVersionQuestion relation : relations) {
             Integer no = relation.getQuestionNo();
+            // 未到达或隐藏题目不参与校验与落库
             if (!reachedNos.contains(no) || !visibleNos.contains(no)) {
                 continue;
             }
@@ -393,6 +416,7 @@ public class AnswerServiceImpl implements IAnswerService {
             int ratingMode = q.getRatingMode() == null ? 0 : q.getRatingMode();
             QuestionPayload payload = new QuestionPayload(type, q.getOptions(), q.getOptionsSchema(),
                 q.getMinValue(), q.getMaxValue(), q.getTextMaxLength(), required, ratingMode);
+            // 评分题：提交分值需与所选选项标准分值一致，不一致时直接报错，并以标准分值入快照
             if (type == 2 && ratingMode == 1 && answer != null && StringUtils.isNotBlank(answer.options())) {
                 List<String> keys = EngineJson.optionKeys(answer.options());
                 if (keys.size() == 1) {
@@ -403,6 +427,7 @@ public class AnswerServiceImpl implements IAnswerService {
                     answer = new AnswerValue(answer.options(), answer.text(), score, answer.json());
                 }
             }
+            // 选项池校验：答案选项必须落在逻辑路径计算出的可选范围内
             List<String> pool = path.optionPoolByQuestion().get(no);
             if (pool != null && answer != null) {
                 for (String key : EngineJson.optionKeys(answer.options())) {
@@ -411,10 +436,12 @@ public class AnswerServiceImpl implements IAnswerService {
                     }
                 }
             }
+            // 交由题型 handler 做必答与格式校验；空答案（非必答）不写入明细
             questionValidator.validateAnswer(payload, answer);
             if (!hasAnswer(answer)) {
                 continue;
             }
+            // 附件题：解析文件ID并校验格式与引用有效性，收集待绑定文件
             if (type == 10 && answer.json() != null) {
                 FileReferenceValidator refValidator = fileReferenceValidatorProvider.getIfAvailable();
                 JsonNode filesNode = EngineJson.parse(answer.json());
@@ -437,6 +464,7 @@ public class AnswerServiceImpl implements IAnswerService {
                     }
                 }
             }
+            // 组装答题明细记录
             SurveyAnswerDetail detail = new SurveyAnswerDetail();
             detail.setQuestionId(relation.getId());
             detail.setAnswerOptions(answer.options());
@@ -444,6 +472,7 @@ public class AnswerServiceImpl implements IAnswerService {
             detail.setRatingValue(answer.rating());
             detail.setAnswerJson(answer.json());
             detail.setScoreFlag(0);
+            // 评分题累计得分与满分，并标记为评分项
             if (type == 2 && answer.rating() != null) {
                 BigDecimal full = q.getMaxValue();
                 if (full == null) {
@@ -461,14 +490,18 @@ public class AnswerServiceImpl implements IAnswerService {
             details.add(detail);
         }
 
+        // 校验业务标识/调查批次号必填与编码格式
         validateBizKey(version, dto);
+        // 计算满意度得分率（百分制，保留两位小数）
         BigDecimal scoreRate = null;
         if (ratingCount > 0 && fullScore.compareTo(BigDecimal.ZERO) > 0) {
             scoreRate = userScore.multiply(BigDecimal.valueOf(100)).divide(fullScore, 2, RoundingMode.HALF_UP);
         }
+        // 构造一人一次唯一键（未开启时为空），并解析提交语言与匿名等级
         String uniqueKey = buildUniqueKey(version, surveyId, dto, anonymous, userId, anonKey);
         int submitLang = resolveSubmitLang(version, dto.getSubmitLang());
         int anonymityLevel = version.getAnonymityLevel() == null ? (isAnonymous(version) ? 1 : 3) : version.getAnonymityLevel();
+        // 作答时长低于最短阈值 → 标记无效（TOO_FAST）
         int validFlag = 1;
         String invalidReason = null;
         if (dto.getDurationSeconds() != null && version.getMinDurationSeconds() != null
@@ -476,8 +509,10 @@ public class AnswerServiceImpl implements IAnswerService {
             validFlag = 0;
             invalidReason = "TOO_FAST";
         }
+        // 序列化逻辑路径快照，供回显过滤与统计
         String logicPathJson = buildLogicPathJson(path);
 
+        // 携带入口编号时校验链接存在、未过期且与当前问卷匹配
         SurveyLink link = null;
         if (StringUtils.isNotBlank(dto.getLinkNo())) {
             link = linkMapper.selectOne(Wrappers.<SurveyLink>lambdaQuery()
@@ -493,16 +528,20 @@ public class AnswerServiceImpl implements IAnswerService {
             }
         }
         Date now = new Date();
+        // 唯一性决策：命中已有答卷时按作答模式决定拒绝或走修订分支
         if (uniqueKey != null) {
             SurveyAnswer existing = answerMapper.selectOne(Wrappers.<SurveyAnswer>lambdaQuery()
                 .eq(SurveyAnswer::getUniqueKey, uniqueKey).last("limit 1"));
             if (existing != null) {
+                // 非“可修改（answer_mode=2）”模式直接拒绝重复提交
                 if (!Integer.valueOf(2).equals(version.getAnswerMode())) {
                     throw new ServiceException("您已提交过该问卷");
                 }
+                // 已作废答卷不允许修订
                 if (Integer.valueOf(2).equals(existing.getStatus())) {
                     throw new ServiceException("作废答卷不可修改");
                 }
+                // 修订：版本号+1，用新提交内容覆盖主表快照
                 int revision = (existing.getRevision() == null ? 1 : existing.getRevision()) + 1;
                 existing.setRevision(revision);
                 existing.setSubmitTime(now);
@@ -523,6 +562,7 @@ public class AnswerServiceImpl implements IAnswerService {
                 existing.setSubmitLang(submitLang);
                 existing.setValidFlag(validFlag);
                 existing.setInvalidReason(invalidReason);
+                // 显式按字段更新，避免覆盖创建信息与归属字段
                 answerMapper.update(null, Wrappers.<SurveyAnswer>lambdaUpdate()
                     .eq(SurveyAnswer::getId, existing.getId())
                     .set(SurveyAnswer::getRevision, existing.getRevision())
@@ -544,6 +584,7 @@ public class AnswerServiceImpl implements IAnswerService {
                     .set(SurveyAnswer::getSubmitLang, existing.getSubmitLang())
                     .set(SurveyAnswer::getValidFlag, existing.getValidFlag())
                     .set(SurveyAnswer::getInvalidReason, existing.getInvalidReason()));
+                // 重建明细：先删除旧明细再写入新明细
                 detailMapper.delete(Wrappers.<SurveyAnswerDetail>lambdaQuery()
                     .eq(SurveyAnswerDetail::getAnswerId, existing.getId()));
                 for (SurveyAnswerDetail detail : details) {
@@ -551,9 +592,11 @@ public class AnswerServiceImpl implements IAnswerService {
                     detail.setAnswerId(existing.getId());
                     detailMapper.insert(detail);
                 }
+                // 绑定新提交的附件到原答卷
                 if (!pendingFileIds.isEmpty()) {
                     fileService.bindFiles(existing.getId(), pendingFileIds);
                 }
+                // 清理当前主体草稿
                 deleteDraftInternal(surveyId, version.getId(), userId, anonKey, anonymous);
                 // 修改答案（answer_mode=2）不重复计入投放回收量，但同样触发提交后事件
                 eventPublisher.publishEvent(new AnswerSubmittedEvent(surveyId, version.getId(), existing.getId(),
@@ -565,6 +608,7 @@ public class AnswerServiceImpl implements IAnswerService {
         entity.setSurveyId(surveyId);
         entity.setVersionId(version.getId());
         entity.setVersionNo(version.getVersionNo());
+        // 匿名作答不落用户身份，仅保留就诊/业务字段与匿名标识
         if (!anonymous) {
             entity.setUserId(userId);
             entity.setUserName(displayName(loginUser));
@@ -597,24 +641,29 @@ public class AnswerServiceImpl implements IAnswerService {
             entity.setChannelCode(link.getChannelCode() == null ? "H5_LINK" : link.getChannelCode());
         }
         entity.setAnonymityLevel(anonymityLevel);
+        // 完全匿名等级归入匿名池(1)，其余归入实名池(2)
         entity.setPool(anonymityLevel == 1 ? 1 : 2);
         entity.setValidFlag(validFlag);
         entity.setInvalidReason(invalidReason);
         entity.setDeviceHash(hash(anonKey));
         entity.setProcessFlag(0);
         entity.setSubmitLang(submitLang);
+        // 写答卷主表与题目明细
         answerMapper.insert(entity);
         for (SurveyAnswerDetail detail : details) {
             detail.setAnswerId(entity.getId());
             detailMapper.insert(detail);
         }
+        // 绑定附件到新答卷
         if (!pendingFileIds.isEmpty()) {
             fileService.bindFiles(entity.getId(), pendingFileIds);
         }
+        // 关联投放任务时回写回收计数，并判断本次是否刚好达到样本目标
         boolean sampleReached = false;
         if (entity.getDeliveryId() != null) {
             sampleReached = deliveryService.recordAnswer(entity.getDeliveryId(), validFlag == 1);
         }
+        // 提交成功后清理草稿
         deleteDraftInternal(surveyId, version.getId(), userId, anonKey, anonymous);
         // 事务提交后由监听器写 Outbox，投递 survey.submit / sample.reached Webhook（§3.7.5）
         eventPublisher.publishEvent(new AnswerSubmittedEvent(surveyId, version.getId(), entity.getId(), now,
@@ -627,9 +676,11 @@ public class AnswerServiceImpl implements IAnswerService {
     public void saveDraft(Long surveyId, String answersJson, String clientIp) {
         SurveyInfo survey = requirePublishedSurvey(surveyId);
         SurveyVersion version = requireActiveVersion(survey);
+        // 仅开启草稿的版本允许保存
         if (!Integer.valueOf(1).equals(version.getAllowDraft())) {
             throw new ServiceException("该问卷不支持保存草稿");
         }
+        // 草稿内容不能为空且体积不超过上限
         if (StringUtils.isBlank(answersJson)) {
             throw new ServiceException("草稿内容不能为空");
         }
@@ -640,10 +691,13 @@ public class AnswerServiceImpl implements IAnswerService {
         Long userId = user == null ? null : user.getUserId();
         boolean anonymous = isAnonymous(version) || userId == null;
         String anonKey = deriveAnonKey(surveyId, clientIp);
+        // 按匿名/登录主体做草稿保存频控（主体 30次/分）
         rateLimiter.checkDraft(anonymous ? "A:" + anonKey : "U:" + userId);
         String draftKey = draftKey(surveyId, version.getId(), userId, anonKey, anonymous);
         Date now = new Date();
+        // 草稿有效期 72 小时，每次保存续期
         Date expire = new Date(now.getTime() + DRAFT_EXPIRE_HOURS * 3_600_000L);
+        // 同一主体同一版本仅保留一份草稿：存在则覆盖并累加保存次数，否则新建
         SurveyAnswerDraft existing = draftMapper.selectOne(Wrappers.<SurveyAnswerDraft>lambdaQuery()
             .eq(SurveyAnswerDraft::getDraftKey, draftKey).last("limit 1"));
         if (existing == null) {
@@ -682,6 +736,7 @@ public class AnswerServiceImpl implements IAnswerService {
         Long userId = user == null ? null : user.getUserId();
         boolean anonymous = isAnonymous(version) || userId == null;
         String anonKey = deriveAnonKey(surveyId, clientIp);
+        // 按当前主体派生的草稿键查询
         SurveyAnswerDraft draft = draftMapper.selectOne(Wrappers.<SurveyAnswerDraft>lambdaQuery()
             .eq(SurveyAnswerDraft::getDraftKey, draftKey(surveyId, version.getId(), userId, anonKey, anonymous))
             .last("limit 1"));
@@ -689,6 +744,7 @@ public class AnswerServiceImpl implements IAnswerService {
             return null;
         }
         Date now = new Date();
+        // 过期草稿直接删除并按无草稿返回
         if (draft.getExpireTime() != null && now.after(draft.getExpireTime())) {
             draftMapper.deleteById(draft.getId());
             return null;
@@ -709,6 +765,7 @@ public class AnswerServiceImpl implements IAnswerService {
         Long userId = user == null ? null : user.getUserId();
         boolean anonymous = isAnonymous(version) || userId == null;
         String anonKey = deriveAnonKey(surveyId, clientIp);
+        // 按当前主体派生草稿键删除
         draftMapper.delete(Wrappers.<SurveyAnswerDraft>lambdaQuery()
             .eq(SurveyAnswerDraft::getDraftKey, draftKey(surveyId, version.getId(), userId, anonKey, anonymous)));
     }
@@ -719,6 +776,7 @@ public class AnswerServiceImpl implements IAnswerService {
     @Override
     public Page<SurveyAnswerDto> page(AnswerQueryDto query, PageQuery pageQuery) {
         LambdaQueryWrapper<SurveyAnswer> lqw = buildQueryWrapper(query);
+        // 按提交时间倒序分页，先按实体分页再逐条转 DTO
         lqw.orderByDesc(SurveyAnswer::getSubmitTime);
         Page<SurveyAnswer> page = answerMapper.selectPage(pageQuery.build(), lqw);
         Page<SurveyAnswerDto> result = new Page<>(page.getCurrent(), page.getSize(), page.getTotal());
@@ -735,6 +793,7 @@ public class AnswerServiceImpl implements IAnswerService {
      */
     private LambdaQueryWrapper<SurveyAnswer> buildQueryWrapper(AnswerQueryDto query) {
         LambdaQueryWrapper<SurveyAnswer> lqw = Wrappers.lambdaQuery();
+        // 仅查询未删除答卷（enable=0），其余条件按非空动态拼接
         lqw.eq(SurveyAnswer::getEnable, 0);
         if (query != null) {
             lqw.eq(query.getSurveyId() != null, SurveyAnswer::getSurveyId, query.getSurveyId());
@@ -755,10 +814,12 @@ public class AnswerServiceImpl implements IAnswerService {
         if (survey == null) {
             throw new ServiceException("问卷不存在");
         }
+        // 统计未删除且未作废（status≠2）的答卷
         List<SurveyAnswer> answers = answerMapper.selectList(Wrappers.<SurveyAnswer>lambdaQuery()
             .eq(SurveyAnswer::getSurveyId, surveyId)
             .eq(SurveyAnswer::getEnable, 0)
             .ne(SurveyAnswer::getStatus, 2));
+        // 汇总总量、有效数、待处理数与作答时长
         long total = answers.size();
         long valid = answers.stream().filter(a -> Integer.valueOf(1).equals(a.getValidFlag())).count();
         long pending = answers.stream().filter(a -> !Integer.valueOf(1).equals(a.getProcessFlag())).count();
@@ -770,6 +831,7 @@ public class AnswerServiceImpl implements IAnswerService {
                 durationCount++;
             }
         }
+        // 有效回收率与平均作答时长保留两位小数，分母为 0 时返回 null
         AnswerMetricsDto dto = new AnswerMetricsDto();
         dto.setSurveyId(surveyId);
         dto.setTarget(null);
@@ -791,6 +853,7 @@ public class AnswerServiceImpl implements IAnswerService {
         if (answer == null) {
             throw new ServiceException("答卷不存在");
         }
+        // 记录处理标记、处理人与处理时间
         answer.setProcessFlag(1);
         answer.setProcessorId(LoginHelper.getUserId());
         answer.setProcessTime(new Date());
@@ -810,6 +873,7 @@ public class AnswerServiceImpl implements IAnswerService {
             throw new ServiceException("问卷版本不存在");
         }
         SurveyAnswerDto answerDto = toDto(answer);
+        // 默认对业务标识脱敏，仅 rawBizKey=true 时返回原值
         if (!rawBizKey) {
             answerDto.setBizKey(maskBizKey(answer.getBizKey()));
         }
@@ -833,6 +897,7 @@ public class AnswerServiceImpl implements IAnswerService {
     @Override
     public List<AnswerExportDto> exportList(AnswerQueryDto query) {
         List<SurveyAnswer> answers = queryAnswerList(query);
+        // 导出脱敏：完全匿名作答不回填姓名，业务标识统一掩码，不输出 IP
         List<AnswerExportDto> result = new ArrayList<>();
         for (SurveyAnswer a : answers) {
             AnswerExportDto row = new AnswerExportDto();
@@ -862,6 +927,7 @@ public class AnswerServiceImpl implements IAnswerService {
             .eq(SurveyAnswer::getSurveyId, surveyId)
             .eq(SurveyAnswer::getEnable, 0)
             .ne(SurveyAnswer::getStatus, 2));
+        // 按回收池类型统计匿名池(1)与实名池(2)数量
         long anonymous = answers.stream().filter(a -> Integer.valueOf(1).equals(a.getPool())).count();
         long realName = answers.stream().filter(a -> Integer.valueOf(2).equals(a.getPool())).count();
         PoolStatsDto dto = new PoolStatsDto();
@@ -877,6 +943,7 @@ public class AnswerServiceImpl implements IAnswerService {
     public List<SurveyAnswerDto> myAnswers(String clientIp) {
         LoginUser user = currentLoginUser();
         Long userId = user == null ? null : user.getUserId();
+        // 取正常状态且未删除的答卷作为候选，再按当前主体过滤
         List<SurveyAnswer> candidates = answerMapper.selectList(Wrappers.<SurveyAnswer>lambdaQuery()
             .eq(SurveyAnswer::getEnable, 0)
             .eq(SurveyAnswer::getStatus, 1)
@@ -884,6 +951,7 @@ public class AnswerServiceImpl implements IAnswerService {
         List<SurveyAnswerDto> result = new ArrayList<>();
         for (SurveyAnswer a : candidates) {
             boolean mine;
+            // 登录主体按 userId 匹配；匿名主体按问卷派生的 anonKey 匹配
             if (userId != null) {
                 mine = userId.equals(a.getUserId());
             } else {
@@ -892,6 +960,7 @@ public class AnswerServiceImpl implements IAnswerService {
             }
             if (mine) {
                 SurveyAnswerDto dto = toDto(a);
+                // 返回前对业务标识脱敏
                 dto.setBizKey(maskBizKey(a.getBizKey()));
                 result.add(dto);
             }
@@ -908,26 +977,31 @@ public class AnswerServiceImpl implements IAnswerService {
         }
         LoginUser user = currentLoginUser();
         Long userId = user == null ? null : user.getUserId();
+        // 校验答卷归属：登录用户匹配 userId，匿名主体匹配 anonKey
         boolean owned = (userId != null && userId.equals(answer.getUserId()))
             || (answer.getAnonKey() != null && answer.getAnonKey().equals(deriveAnonKey(answer.getSurveyId(), clientIp)));
         if (!owned) {
             throw new ServiceException("无权查看该答卷");
         }
         SurveyVersion version = versionMapper.selectById(answer.getVersionId());
+        // 版本未开放提交后查看时拒绝
         if (version != null && !Integer.valueOf(1).equals(version.getAllowViewAfterSubmit())) {
             throw new ServiceException("该问卷不支持提交后查看答卷");
         }
+        // 复用管理端详情组装（业务标识脱敏）
         return answerDetail(answerId, false);
     }
 
     /** 逐题按 handler.render 回显（隐藏/跳过题过滤） */
     private List<AnswerRenderItemDto> buildRenderItems(SurveyAnswer answer, SurveyVersion version) {
         List<VersionQuestionDto> questions = loadVersionQuestions(version);
+        // 加载版本题目并按关系ID索引已存明细
         Map<Long, SurveyAnswerDetail> detailMap = new HashMap<>();
         for (SurveyAnswerDetail detail : detailMapper.selectList(Wrappers.<SurveyAnswerDetail>lambdaQuery()
             .eq(SurveyAnswerDetail::getAnswerId, answer.getId()))) {
             detailMap.put(detail.getQuestionId(), detail);
         }
+        // 从逻辑路径快照读取跳过/隐藏题号，回显时过滤
         Set<Integer> skipped = new HashSet<>();
         Set<Integer> hidden = new HashSet<>();
         JsonNode pathNode = JsonSupport.parse(answer.getLogicPathJson());
@@ -940,10 +1014,12 @@ public class AnswerServiceImpl implements IAnswerService {
             }
         }
         int lang = answer.getSubmitLang() == null ? 0 : answer.getSubmitLang();
+        // 回显阶段不做翻译（文本直接回退原值），文件 URL 在可用时签名
         TextLocalizer localizer = (l, fallback) -> fallback;
         FileUrlSigner signer = fileUrlSignerProvider.getIfAvailable();
         RenderContext ctx = new RenderContext(lang, localizer, signer == null ? null : signer::sign);
         List<AnswerRenderItemDto> items = new ArrayList<>();
+        // 逐题按 handler.render 生成回显项，未作答题 answered=0
         for (VersionQuestionDto q : questions) {
             if (q.getQuestionNo() != null && (skipped.contains(q.getQuestionNo()) || hidden.contains(q.getQuestionNo()))) {
                 continue;
@@ -973,6 +1049,7 @@ public class AnswerServiceImpl implements IAnswerService {
      */
     private List<SurveyAnswer> queryAnswerList(AnswerQueryDto query) {
         LambdaQueryWrapper<SurveyAnswer> lqw = buildQueryWrapper(query);
+        // 追加排除已作废（status=2）条件并按提交时间倒序
         lqw.ne(SurveyAnswer::getStatus, 2).orderByDesc(SurveyAnswer::getSubmitTime);
         return answerMapper.selectList(lqw);
     }
@@ -1025,6 +1102,7 @@ public class AnswerServiceImpl implements IAnswerService {
             throw new ServiceException("问卷暂未发布");
         }
         Date now = new Date();
+        // 校验投放时间窗口：未开始与已结束均拒绝作答
         if (version.getStartTime() != null && now.before(version.getStartTime())) {
             throw new ServiceException("问卷尚未开始");
         }
@@ -1038,6 +1116,7 @@ public class AnswerServiceImpl implements IAnswerService {
      * 获取当前登录用户，未登录时返回 null
      */
     private LoginUser currentLoginUser() {
+        // 未登录或取登录态异常时返回 null，按匿名主体处理
         try {
             return LoginHelper.isLogin() ? LoginHelper.getLoginUser() : null;
         } catch (Exception e) {
@@ -1059,6 +1138,7 @@ public class AnswerServiceImpl implements IAnswerService {
      * 判断版本是否为完全匿名作答
      */
     private boolean isAnonymous(SurveyVersion version) {
+        // 旧字段 anonymous=1 或匿名等级为完全匿名(1) 均视为匿名
         return Integer.valueOf(1).equals(version.getAnonymous())
             || (version.getAnonymityLevel() != null && version.getAnonymityLevel() == 1);
     }
@@ -1117,6 +1197,7 @@ public class AnswerServiceImpl implements IAnswerService {
         List<String> keys = new ArrayList<>();
         JsonNode node = EngineJson.parse(optionsJson);
         if (node.isArray()) {
+            // 兼容对象数组（取 key 字段）与值数组两种选项格式
             for (JsonNode item : node) {
                 if (item.isObject() && item.has("key")) {
                     keys.add(item.get("key").asText());
@@ -1132,6 +1213,7 @@ public class AnswerServiceImpl implements IAnswerService {
      * 将作答明细 DTO 转换为引擎作答值
      */
     private AnswerValue toAnswerValue(AnswerItemDto item) {
+        // 选项列表序列化为 JSON 字符串，文本/分值/JSON 字段透传
         String options = null;
         if (item.getOptions() != null && !item.getOptions().isEmpty()) {
             try {
@@ -1157,6 +1239,7 @@ public class AnswerServiceImpl implements IAnswerService {
         if (StringUtils.isNotBlank(answer.text())) {
             return true;
         }
+        // 选项/JSON 形如 []、{}、null 时视为未作答
         if (StringUtils.isNotBlank(answer.options())) {
             String options = answer.options().trim();
             if (!"[]".equals(options)) {
@@ -1187,12 +1270,14 @@ public class AnswerServiceImpl implements IAnswerService {
      */
     private void validateBizKey(SurveyVersion version, AnswerSubmitDto dto) {
         int limitScope = version.getLimitScope() == null ? 1 : version.getLimitScope();
+        // 限制范围 3 必填业务标识、4 必填调查批次号
         if (limitScope == 3 && StringUtils.isBlank(dto.getBizKey())) {
             throw new ServiceException("业务标识不能为空");
         }
         if (limitScope == 4 && StringUtils.isBlank(dto.getBatchNo())) {
             throw new ServiceException("调查批次号不能为空");
         }
+        // 三类业务编码统一做长度与字符集校验
         validateCode(dto.getBizKey(), "业务标识");
         validateCode(dto.getBizSerial(), "流水号");
         validateCode(dto.getBatchNo(), "调查批次号");
@@ -1205,6 +1290,7 @@ public class AnswerServiceImpl implements IAnswerService {
         if (StringUtils.isBlank(value)) {
             return;
         }
+        // 仅允许字母、数字、下划线与短横线，长度不超过 64
         if (value.length() > 64 || !value.matches("[A-Za-z0-9_\\-]+")) {
             throw new ServiceException(label + "格式非法");
         }
@@ -1215,12 +1301,15 @@ public class AnswerServiceImpl implements IAnswerService {
      */
     private String buildUniqueKey(SurveyVersion version, Long surveyId, AnswerSubmitDto dto,
                                   boolean anonymous, Long userId, String anonKey) {
+        // 未开启一人一次时不做唯一约束
         if (!Integer.valueOf(1).equals(version.getOneResponse())) {
             return null;
         }
         int limitScope = version.getLimitScope() == null ? 1 : version.getLimitScope();
+        // 主体维度：匿名按匿名标识，登录按用户ID
         String subject = anonymous ? "A:" + anonKey : "U:" + userId;
         String key;
+        // 按限制范围拼接唯一键：1 全问卷 / 2 版本 / 3 业务标识 / 4 调查批次
         switch (limitScope) {
             case 1 -> key = "S:" + surveyId + ":" + subject;
             case 2 -> key = "S:" + surveyId + ":V:" + version.getId() + ":" + subject;
@@ -1228,6 +1317,7 @@ public class AnswerServiceImpl implements IAnswerService {
                 if (StringUtils.isBlank(dto.getBizKey())) {
                     throw new ServiceException("业务标识不能为空");
                 }
+                // 业务标识维度：可拼接业务标识类型与流水号
                 String biz = (version.getBizKeyType() == null ? "" : version.getBizKeyType()) + ":" + dto.getBizKey()
                     + (StringUtils.isBlank(dto.getBizSerial()) ? "" : "#" + dto.getBizSerial());
                 key = "S:" + surveyId + ":B:" + biz + ":" + subject;
@@ -1235,6 +1325,7 @@ public class AnswerServiceImpl implements IAnswerService {
             case 4 -> key = "S:" + surveyId + ":BATCH:" + dto.getBatchNo() + ":" + subject;
             default -> throw new ServiceException("限制范围非法");
         }
+        // 唯一键超长拒绝，避免索引字段截断导致误判重复
         if (key.length() > 200) {
             throw new ServiceException("业务标识过长");
         }
@@ -1268,6 +1359,7 @@ public class AnswerServiceImpl implements IAnswerService {
         ArrayNode hidden = node.putArray("hiddenNos");
         path.hiddenNos().forEach(hidden::add);
         node.put("jumpEnded", path.jumpEnded());
+        // 快照包含到达/跳过/隐藏题号与是否提前结束
         return node.toString();
     }
 
@@ -1275,6 +1367,7 @@ public class AnswerServiceImpl implements IAnswerService {
      * 加载版本题目列表并拼装题目库内容为 DTO
      */
     private List<VersionQuestionDto> loadVersionQuestions(SurveyVersion version) {
+        // 加载版本启用题目关系并按题号排序
         List<SurveyVersionQuestion> relations = relationMapper.selectList(
             Wrappers.<SurveyVersionQuestion>lambdaQuery()
                 .eq(SurveyVersionQuestion::getVersionId, version.getId())
@@ -1286,6 +1379,7 @@ public class AnswerServiceImpl implements IAnswerService {
             relations.forEach(r -> ids.add(r.getQuestionId()));
             questionMapper.selectBatchIds(ids).forEach(q -> questionMap.put(q.getId(), q));
         }
+        // 批量取题目内容并按关系顺序组装 DTO
         List<VersionQuestionDto> result = new ArrayList<>();
         for (SurveyVersionQuestion relation : relations) {
             Question q = questionMap.get(relation.getQuestionId());
@@ -1327,6 +1421,7 @@ public class AnswerServiceImpl implements IAnswerService {
      */
     private List<LogicRuleDto> loadLogicRules(Long versionId) {
         List<LogicRuleDto> rules = new ArrayList<>();
+        // 按规则类型、源题号、主键排序，保证求值顺序稳定
         for (SurveyLogicRule rule : logicRuleMapper.selectList(Wrappers.<SurveyLogicRule>lambdaQuery()
             .eq(SurveyLogicRule::getVersionId, versionId)
             .orderByAsc(SurveyLogicRule::getRuleType)

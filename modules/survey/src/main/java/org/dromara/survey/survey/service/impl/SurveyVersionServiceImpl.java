@@ -56,6 +56,7 @@ public class SurveyVersionServiceImpl implements ISurveyVersionService {
     public SurveyVersionDto update(SurveyVersionUpdateDto dto) {
         SurveyVersion version = requireEditableEntity(dto.getId());
 
+        // 基础字段与收集设置逐项校验后覆盖（未传字段保持不变）
         if (dto.getVersionName() != null) {
             if (dto.getVersionName().length() > 200) {
                 throw new ServiceException("版本备注名长度不能超过200个字符");
@@ -98,10 +99,12 @@ public class SurveyVersionServiceImpl implements ISurveyVersionService {
         if (dto.getEndTime() != null) {
             version.setEndTime(dto.getEndTime());
         }
+        // 时间窗口校验：开始须早于结束
         if (version.getStartTime() != null && version.getEndTime() != null
             && !version.getStartTime().before(version.getEndTime())) {
             throw new ServiceException("采集开始时间必须早于结束时间");
         }
+        // 布局 JSON 大小限制
         if (dto.getLayoutJson() != null) {
             String layout = JsonSupport.toJson(dto.getLayoutJson());
             if (layout != null && layout.getBytes(StandardCharsets.UTF_8).length > LAYOUT_MAX_SIZE_KB * 1024L) {
@@ -207,6 +210,7 @@ public class SurveyVersionServiceImpl implements ISurveyVersionService {
             version.setDispatchDefaultJson(JsonSupport.toJson(dto.getDispatchDefaultJson()));
         }
         // 语言配置
+        // 默认语言缺省 ZH_CN，支持语言归一化（去重并补入默认语言）
         if (dto.getDefaultLang() != null) {
             SurveyLangEnum.of(dto.getDefaultLang());
             version.setDefaultLang(dto.getDefaultLang());
@@ -224,6 +228,7 @@ public class SurveyVersionServiceImpl implements ISurveyVersionService {
             version.setSupportLangs(merged);
         }
 
+        // 统一校验版本设置（限制范围/业务标识/语种枚举等）
         validateVersionSettings(version);
         // 语言配置保存前强制校验题目译文完整性
         translationCompletenessChecker.validate(version.getId(), version.getSupportLangs());
@@ -273,6 +278,7 @@ public class SurveyVersionServiceImpl implements ISurveyVersionService {
         if (surveyId == null) {
             return null;
         }
+        // 在已审批通过状态集合内按版本号倒序取最新
         SurveyVersion version = surveyVersionMapper.selectOne(Wrappers.<SurveyVersion>lambdaQuery()
             .eq(SurveyVersion::getSurveyId, surveyId)
             .in(SurveyVersion::getStatus, APPROVED_STATUSES)
@@ -296,6 +302,7 @@ public class SurveyVersionServiceImpl implements ISurveyVersionService {
             .orderByDesc(SurveyVersion::getVersionNo)
             .orderByDesc(SurveyVersion::getId));
         Map<Long, SurveyVersionDto> latestBySurvey = new LinkedHashMap<>();
+        // 每问卷保留版本号最大的一条
         for (SurveyVersion version : versions) {
             latestBySurvey.putIfAbsent(version.getSurveyId(), MapstructUtils.convert(version, SurveyVersionDto.class));
         }
@@ -310,6 +317,7 @@ public class SurveyVersionServiceImpl implements ISurveyVersionService {
     public SurveyVersionDto createDraft(SurveyVersionDto draft) {
         SurveyVersion version = MapstructUtils.convert(draft, SurveyVersion.class);
         version.setId(null);
+        // 服务端重置状态/计数/时间与语言列表
         int defaultLang = draft.getDefaultLang() == null ? SurveyLangEnum.ZH_CN.getCode() : draft.getDefaultLang();
         version.setDefaultLang(defaultLang);
         version.setSupportLangs(normalizeLangs(draft.getSupportLangs(), defaultLang));
@@ -318,6 +326,7 @@ public class SurveyVersionServiceImpl implements ISurveyVersionService {
         version.setSubmitCount(0);
         version.setSubmitApprovalTime(null);
         version.setApprovedTime(null);
+        // 校验版本设置后落库
         validateVersionSettings(version);
         SurveyAuditHelper.fillCreate(version);
         surveyVersionMapper.insert(version);
@@ -331,6 +340,7 @@ public class SurveyVersionServiceImpl implements ISurveyVersionService {
     @Transactional(rollbackFor = Exception.class)
     public void resetDraftSettings(Long draftId, SurveyVersionDto source) {
         SurveyVersion draft = requireEditableEntity(draftId);
+        // 保留草稿自身 ID/版本号/备注名/创建信息，其余设置从源版本复制后重置为草稿态
         SurveyVersion sourceEntity = MapstructUtils.convert(source, SurveyVersion.class);
         Long draftIdValue = draft.getId();
         Integer versionNo = draft.getVersionNo();
@@ -374,6 +384,7 @@ public class SurveyVersionServiceImpl implements ISurveyVersionService {
     @Transactional(rollbackFor = Exception.class)
     public void updateLangs(Long versionId, Integer defaultLang, List<Integer> supportLangs) {
         SurveyVersion version = requireEditableEntity(versionId);
+        // 调用方负责译文完整性校验，此处仅校验版本设置合法性
         version.setDefaultLang(defaultLang);
         version.setSupportLangs(supportLangs == null ? null : new ArrayList<>(supportLangs));
         validateVersionSettings(version);
@@ -408,6 +419,7 @@ public class SurveyVersionServiceImpl implements ISurveyVersionService {
     @Override
     public void markRejectedIfPending(Long versionId) {
         SurveyVersion version = versionId == null ? null : surveyVersionMapper.selectById(versionId);
+        // 仅待审批版本才置为已驳回
         if (version != null && VersionStatusEnum.PENDING_APPROVAL.getCode().equals(version.getStatus())) {
             version.setStatus(VersionStatusEnum.REJECTED.getCode());
             SurveyAuditHelper.fillUpdate(version);
@@ -421,6 +433,7 @@ public class SurveyVersionServiceImpl implements ISurveyVersionService {
     @Override
     public void revertPendingToDraft(Long versionId) {
         SurveyVersion version = versionId == null ? null : surveyVersionMapper.selectById(versionId);
+        // 仅待审批版本才恢复草稿
         if (version != null && VersionStatusEnum.PENDING_APPROVAL.getCode().equals(version.getStatus())) {
             version.setStatus(VersionStatusEnum.DRAFT.getCode());
             SurveyAuditHelper.fillUpdate(version);
@@ -434,6 +447,7 @@ public class SurveyVersionServiceImpl implements ISurveyVersionService {
     @Override
     public void activateVersion(Long versionId, Date approvedTime) {
         SurveyVersion version = requireEntity(versionId);
+        // 生效并记录审批通过时间
         version.setStatus(VersionStatusEnum.ACTIVE.getCode());
         version.setApprovedTime(approvedTime);
         SurveyAuditHelper.fillUpdate(version);
@@ -492,6 +506,7 @@ public class SurveyVersionServiceImpl implements ISurveyVersionService {
      * 校验版本设置（唯一性策略、业务标识、答卷模式等）
      */
     private void validateVersionSettings(SurveyVersion version) {
+        // 限制范围与业务标识联动校验
         Integer limitScope = version.getLimitScope();
         if (limitScope == null || limitScope < 1 || limitScope > 4) {
             throw new ServiceException("限制范围非法");
@@ -512,6 +527,7 @@ public class SurveyVersionServiceImpl implements ISurveyVersionService {
             throw new ServiceException("匿名设置非法");
         }
         SurveyLangEnum.of(version.getDefaultLang());
+        // 语言配置：支持语言须为合法枚举、无重复且包含默认语言
         List<Integer> supportLangs = version.getSupportLangs();
         if (supportLangs == null || supportLangs.isEmpty()) {
             supportLangs = new ArrayList<>(List.of(version.getDefaultLang()));
@@ -527,6 +543,7 @@ public class SurveyVersionServiceImpl implements ISurveyVersionService {
      * 归一化支持语言列表（校验合法性、去重并补齐默认语言）
      */
     private List<Integer> normalizeLangs(List<Integer> supportLangs, Integer defaultLang) {
+        // 校验枚举合法性、去重并补齐默认语言
         SurveyLangEnum.of(defaultLang);
         Set<Integer> set = new LinkedHashSet<>();
         if (supportLangs != null) {
@@ -544,6 +561,7 @@ public class SurveyVersionServiceImpl implements ISurveyVersionService {
         if (StringUtils.isBlank(url)) {
             return;
         }
+        // 仅允许 http/https 外链
         String lower = url.toLowerCase();
         if (!lower.startsWith("http://") && !lower.startsWith("https://")) {
             throw new ServiceException("外链地址仅支持 http/https");

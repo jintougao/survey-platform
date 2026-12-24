@@ -37,6 +37,7 @@ public class AnswerRateLimiter {
      */
     private void check(String dimension, int limit, long windowMs, String message) {
         long now = System.currentTimeMillis();
+        // 固定窗口：按窗口时长对齐起点，将同一窗口内的访问聚合到同一计数桶
         long windowStart = now - (now % windowMs);
         String key = dimension + ":" + windowStart;
         if (counters.size() > 20_000) {
@@ -54,6 +55,7 @@ public class AnswerRateLimiter {
                 }
             });
         }
+        // 计数桶原子自增，超过阈值抛出 429 异常
         int count = counters.computeIfAbsent(key, k -> new AtomicInteger()).incrementAndGet();
         if (count > limit) {
             throw new ServiceException(message, 429);

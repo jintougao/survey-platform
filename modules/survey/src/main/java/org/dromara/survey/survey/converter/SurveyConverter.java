@@ -15,6 +15,7 @@ import org.dromara.survey.survey.domain.vo.QuestionSaveVo;
 import org.dromara.survey.survey.domain.vo.SurveyCreateResultVo;
 import org.dromara.survey.survey.domain.vo.SurveyDeleteResultVo;
 import org.dromara.survey.survey.domain.vo.SurveyDesignSaveVo;
+import org.dromara.survey.survey.domain.vo.SurveyDetailStatisticsVo;
 import org.dromara.survey.survey.domain.vo.SurveyDetailVo;
 import org.dromara.survey.survey.domain.vo.SurveyPageReqVo;
 import org.dromara.survey.survey.domain.vo.SurveySaveVo;
@@ -36,6 +37,7 @@ import org.dromara.survey.survey.domain.dto.QuestionSaveResultDto;
 import org.dromara.survey.survey.domain.dto.SurveyCreateResultDto;
 import org.dromara.survey.survey.domain.dto.SurveyDeleteResultDto;
 import org.dromara.survey.survey.domain.dto.SurveyDesignSaveDto;
+import org.dromara.survey.survey.domain.dto.SurveyDetailStatisticsDto;
 import org.dromara.survey.survey.domain.dto.SurveyDetailDto;
 import org.dromara.survey.survey.domain.dto.SurveyDto;
 import org.dromara.survey.survey.domain.dto.SurveyQueryDto;
@@ -347,6 +349,23 @@ public final class SurveyConverter {
         vo.setQuestions(MapstructUtils.convert(dto.getQuestions(), VersionQuestionVo.class));
         vo.setLogicRules(toLogicRuleVoList(dto.getLogicRules()));
         vo.setTexts(dto.getTexts() == null ? null : toTextVoList(dto.getTexts()));
+        vo.setStatistics(toDetailStatisticsVo(dto.getStatistics()));
+        return vo;
+    }
+
+    /**
+     * 版本详情统计 DTO 转 VO
+     */
+    public static SurveyDetailStatisticsVo toDetailStatisticsVo(SurveyDetailStatisticsDto dto) {
+        SurveyDetailStatisticsVo vo = new SurveyDetailStatisticsVo();
+        if (dto == null) {
+            return vo;
+        }
+        vo.setQuestionCount(dto.getQuestionCount());
+        vo.setRequiredQuestionCount(dto.getRequiredQuestionCount());
+        vo.setQuestionTypeCount(dto.getQuestionTypeCount());
+        vo.setLogicRuleCount(dto.getLogicRuleCount());
+        vo.setEnabledLanguageCount(dto.getEnabledLanguageCount());
         return vo;
     }
 

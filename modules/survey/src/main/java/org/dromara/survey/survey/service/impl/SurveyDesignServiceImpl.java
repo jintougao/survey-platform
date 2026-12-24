@@ -10,6 +10,7 @@ import org.dromara.survey.survey.domain.dto.MissingTranslationDto;
 import org.dromara.survey.survey.domain.dto.QuestionBatchSaveDto;
 import org.dromara.survey.survey.domain.dto.SurveyCreateResultDto;
 import org.dromara.survey.survey.domain.dto.SurveyDesignSaveDto;
+import org.dromara.survey.survey.domain.dto.SurveyDetailStatisticsDto;
 import org.dromara.survey.survey.domain.dto.SurveyDto;
 import org.dromara.survey.survey.domain.dto.SurveyPreviewDto;
 import org.dromara.survey.survey.domain.dto.SurveySaveDto;
@@ -20,6 +21,7 @@ import org.dromara.survey.survey.domain.dto.SurveyVersionDto;
 import org.dromara.survey.survey.domain.dto.SurveyVersionHistoryDto;
 import org.dromara.survey.survey.domain.dto.SurveyVersionUpdateDto;
 import org.dromara.survey.survey.domain.dto.VersionApprovalBriefDto;
+import org.dromara.survey.survey.domain.dto.VersionQuestionDto;
 import org.dromara.survey.survey.domain.enums.SurveyLangEnum;
 import org.dromara.survey.survey.domain.enums.SurveyStatusEnum;
 import org.dromara.survey.survey.domain.enums.VersionStatusEnum;
@@ -36,9 +38,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * 问卷设计应用服务实现（跨领域编排，不直接访问 Mapper）
@@ -193,10 +197,48 @@ public class SurveyDesignServiceImpl implements ISurveyDesignService {
         SurveyPreviewDto preview = new SurveyPreviewDto();
         preview.setVersion(version);
         preview.setSurvey(surveyService.getBasic(version.getSurveyId()));
-        preview.setQuestions(surveyQuestionService.listVersionQuestions(version.getId(), includeDisabled));
-        preview.setLogicRules(surveyQuestionService.listLogicRules(version.getId()));
+        List<VersionQuestionDto> questions = surveyQuestionService.listVersionQuestions(version.getId(), includeDisabled);
+        List<LogicRuleDto> logicRules = surveyQuestionService.listLogicRules(version.getId());
+        preview.setQuestions(questions);
+        preview.setLogicRules(logicRules);
         preview.setTexts(surveyTextService.listTexts(version.getId()));
+        preview.setStatistics(buildDetailStatistics(version, questions, logicRules));
         return preview;
+    }
+
+    /**
+     * 统计版本题目总数/必填题数/题型数/逻辑规则数/启用语言种数
+     */
+    private SurveyDetailStatisticsDto buildDetailStatistics(SurveyVersionDto version,
+                                                             List<VersionQuestionDto> questions,
+                                                             List<LogicRuleDto> logicRules) {
+        SurveyDetailStatisticsDto stats = new SurveyDetailStatisticsDto();
+        int requiredCount = 0;
+        Set<Integer> questionTypes = new HashSet<>();
+        for (VersionQuestionDto question : questions) {
+            // 必答题按 required=1 计数（不展开条件必填规则）
+            if (Integer.valueOf(1).equals(question.getRequired())) {
+                requiredCount++;
+            }
+            // 题型去重计数
+            if (question.getQuestionType() != null) {
+                questionTypes.add(question.getQuestionType());
+            }
+        }
+        // 启用语言种数：版本 supportLangs 去重并包含 defaultLang
+        Set<Integer> langs = new HashSet<>();
+        if (version.getSupportLangs() != null) {
+            langs.addAll(version.getSupportLangs());
+        }
+        if (version.getDefaultLang() != null) {
+            langs.add(version.getDefaultLang());
+        }
+        stats.setQuestionCount(questions.size());
+        stats.setRequiredQuestionCount(requiredCount);
+        stats.setQuestionTypeCount(questionTypes.size());
+        stats.setLogicRuleCount(logicRules == null ? 0 : logicRules.size());
+        stats.setEnabledLanguageCount(langs.size());
+        return stats;
     }
 
     /**

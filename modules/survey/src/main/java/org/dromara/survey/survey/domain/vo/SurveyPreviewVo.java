@@ -35,4 +35,8 @@ public class SurveyPreviewVo implements Serializable {
      * 版本全部翻译
      */
     private List<SurveyTextVo> texts;
+    /**
+     * 版本统计信息（题目总数/必填题数/题型数/逻辑规则数/启用语言种数）
+     */
+    private SurveyDetailStatisticsVo statistics;
 }

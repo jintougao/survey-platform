@@ -2,6 +2,7 @@ package org.dromara.web.service;
 
 import cn.dev33.satoken.exception.NotLoginException;
 import cn.dev33.satoken.stp.StpUtil;
+import cn.dev33.satoken.stp.parameter.SaLoginParameter;
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.lang.Opt;
@@ -32,6 +33,7 @@ import org.dromara.system.domain.bo.SysSocialBo;
 import org.dromara.system.domain.vo.*;
 import org.dromara.system.mapper.SysUserMapper;
 import org.dromara.system.service.*;
+import org.dromara.web.domain.vo.LoginVo;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -217,6 +219,31 @@ public class SysLoginService {
 
         // 登录成功 清空错误次数
         LocalCacheUtils.deleteObject(errorKey);
+    }
+
+    /**
+     * 客户端登录
+     *
+     * @param client    授权管理视图对象
+     * @param loginUser 登录用户
+     * @param supplier  登录返回体构建器，可为 null
+     * @return 登录验证信息
+     */
+    public LoginVo loginByClient(SysClientVo client, LoginUser loginUser, Supplier<LoginVo> supplier) {
+        LoginVo loginVo = ObjectUtil.isNull(supplier) ? new LoginVo() : supplier.get();
+        loginUser.setClientKey(client.getClientKey());
+        loginUser.setDeviceType(client.getDeviceType());
+        SaLoginParameter model = new SaLoginParameter()
+            .setExtra(LoginHelper.CLIENT_KEY, client.getClientId())
+            .setTimeout(client.getTimeout())
+            .setActiveTimeout(client.getActiveTimeout())
+            .setIsLastingCookie(false);
+        LoginHelper.login(loginUser, model);
+        loginVo.setAccessToken(StpUtil.getTokenValue());
+        loginVo.setExpireIn(StpUtil.getTokenTimeout());
+        loginVo.setClientId(client.getClientId());
+        recordLoginInfo(loginUser.getUserId(), ServletUtils.getClientIP());
+        return loginVo;
     }
 
     /**

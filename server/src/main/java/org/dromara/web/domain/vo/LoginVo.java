@@ -51,4 +51,14 @@ public class LoginVo {
      */
     private String openid;
 
+    /**
+     * 手机号码
+     */
+    private String phonenumber;
+
+    /**
+     * 是否需要重置密码（首次登录检测）
+     */
+    private boolean needResetPwd;
+
 }

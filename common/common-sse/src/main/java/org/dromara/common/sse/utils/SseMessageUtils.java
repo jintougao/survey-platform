@@ -7,6 +7,10 @@ import org.dromara.common.core.utils.SpringUtils;
 import org.dromara.common.sse.core.SseEmitterManager;
 import org.dromara.common.sse.dto.SseMessageDto;
 
+import java.util.List;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+
 /**
  * SSE工具类
  *
@@ -60,6 +64,26 @@ public class SseMessageUtils {
             return;
         }
         MANAGER.publishMessage(sseMessageDto);
+    }
+
+    /**
+     * 延时发布SSE订阅消息（方便多场景复用）
+     *
+     * @param userIds      接收用户ID列表
+     * @param message      消息内容
+     * @param delaySeconds 延时秒数
+     */
+    public static void publishMessage(List<Long> userIds, String message, long delaySeconds) {
+        if (!isEnable()) {
+            return;
+        }
+        ScheduledExecutorService executor = SpringUtils.getBean(ScheduledExecutorService.class);
+        executor.schedule(() -> {
+            SseMessageDto dto = new SseMessageDto();
+            dto.setUserIds(userIds);
+            dto.setMessage(message);
+            MANAGER.publishMessage(dto);
+        }, delaySeconds, TimeUnit.SECONDS);
     }
 
     /**

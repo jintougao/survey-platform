@@ -982,6 +982,7 @@ insert into sys_config values (132, '000000', '全局默认语言（枚举码）
 insert into sys_config values (133, '000000', '缺失翻译是否回退默认语言', 'survey.i18n.fallback-enabled', 'true', 'N', 201, 1, now(), null, null, '缺失翻译是否回退默认语言');
 insert into sys_config values (134, '000000', '是否启用浏览器语言检测（默认关闭，避免误判）', 'survey.i18n.browser-detect', 'false', 'N', 201, 1, now(), null, null, '是否启用浏览器语言检测（默认关闭，避免误判）');
 insert into sys_config values (135, '000000', '详情 texts 内联体积阈值（字节）', 'survey.i18n.texts-inline-max-bytes', '262144', 'N', 201, 1, now(), null, null, '详情接口 texts 内联体积阈值（UTF-8 字节，默认 256KB）；超出降级为 currentLang+defaultLang 并返回 textsPartial=true，前端按需调 GET /app/survey/{id}/texts?lang=（lang 为语言枚举码，如 2）');
+insert into sys_config values (136, '000000', '登录方式', 'sys.login.type', 'password', 'Y', 201, 1, now(), null, null, 'password-账号密码登录；captcha-账号密码+图形验证码登录');
 
 -- ------------------------------------------------------------
 -- 7. 默认按需建单触发规则（survey_ticket_trigger_rule，R01-R04 / R06；默认仅提示）

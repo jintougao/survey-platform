@@ -130,11 +130,11 @@ public class SurveyController extends BaseController {
     /**
      * 问卷设计存为草稿 / 发布新版本 publish=true 时会自动提交审批：
      * 存在草稿版本时执行更新（仅允许更新草稿版本，传 sourceVersionId 时按源版本重置草稿内容）；
-     * 无草稿版本时仅当不存在审批中版本（待审批/已驳回）才允许新建版本（缺省取最新版本为源）；
+     * 无草稿版本时：存在待审批版本则阻断；存在已驳回版本则编辑该版本（重新提交沿用同版本号）；否则新建版本（缺省取最新版本为源）；
      * 入参同时维护版本外观/设置、题目与逻辑关系、全部翻译；
      *
      * @param id              问卷ID
-     * @param sourceVersionId 源版本ID（更新草稿时缺省不重置内容；新建时缺省取最新版本）
+     * @param sourceVersionId 源版本ID（更新草稿或已驳回版本时缺省不重置内容；新建时缺省取最新版本）
      * @param reqVo           设计保存入参（可空：仅打开/创建草稿版本）
      */
     @SaCheckPermission("survey:manage:version")

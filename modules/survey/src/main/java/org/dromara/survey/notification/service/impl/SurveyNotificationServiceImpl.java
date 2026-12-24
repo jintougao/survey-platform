@@ -104,33 +104,17 @@ public class SurveyNotificationServiceImpl implements ISurveyNotificationService
     }
 
     /**
-     * 将指定任务下除指定用户外的待处理待办置为已失效
+     * 将指定版本下全部待处理待办置为指定状态（任一节点审批结束/流转时清理同版本各审批人的待办）
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void invalidateOtherTodos(Long taskId, Long excludeUserId) {
-        if (taskId == null) {
+    public void finishTodosByVersion(Long versionId, int status) {
+        if (versionId == null) {
             return;
         }
         todoMapper.update(null, Wrappers.<SurveyTodo>lambdaUpdate()
-            .eq(SurveyTodo::getTaskId, taskId)
-            .eq(SurveyTodo::getStatus, TODO_PENDING)
-            .ne(excludeUserId != null, SurveyTodo::getUserId, excludeUserId)
-            .set(SurveyTodo::getStatus, TODO_INVALID)
-            .set(SurveyTodo::getHandleTime, new Date()));
-    }
-
-    /**
-     * 将审批实例下全部待处理待办置为指定状态
-     */
-    @Override
-    @Transactional(rollbackFor = Exception.class)
-    public void finishTodosByApproval(Long approvalId, int status) {
-        if (approvalId == null) {
-            return;
-        }
-        todoMapper.update(null, Wrappers.<SurveyTodo>lambdaUpdate()
-            .eq(SurveyTodo::getApprovalId, approvalId)
+            .eq(SurveyTodo::getModule, MODULE_SURVEY_APPROVAL)
+            .eq(SurveyTodo::getRefId, versionId)
             .eq(SurveyTodo::getStatus, TODO_PENDING)
             .set(SurveyTodo::getStatus, status)
             .set(SurveyTodo::getHandleTime, new Date()));

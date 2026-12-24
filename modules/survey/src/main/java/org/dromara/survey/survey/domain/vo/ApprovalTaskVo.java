@@ -23,6 +23,10 @@ public class ApprovalTaskVo implements Serializable {
      */
     private Integer levelNo;
     /**
+     * 审批层级中文名
+     */
+    private String levelLabel;
+    /**
      * 任务模式：1或签 2会签
      */
     private Integer taskMode;
@@ -54,6 +58,10 @@ public class ApprovalTaskVo implements Serializable {
      * 任务状态：0待处理 1已通过 2已驳回 3已失效
      */
     private Integer status;
+    /**
+     * 任务状态中文名
+     */
+    private String statusLabel;
     /**
      * 审批时间
      */

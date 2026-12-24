@@ -308,7 +308,7 @@ public class SurveyDesignServiceImpl implements ISurveyDesignService {
     }
 
     /**
-     * 打开设计目标版本：存在草稿版本时更新草稿；否则仅当无审批中版本时新建草稿版本
+     * 打开设计目标版本：存在草稿版本时更新草稿；存在已驳回版本时编辑该版本（重新提交沿用同一版本）；存在待审批版本时阻断；否则新建草稿版本
      */
     private SurveyCreateResultDto openDraftVersion(SurveyDto survey, Long sourceVersionId) {
         Long surveyId = survey.getId();
@@ -331,15 +331,23 @@ public class SurveyDesignServiceImpl implements ISurveyDesignService {
             return result;
         }
 
-        // 新建操作：存在审批中版本（待审批/已驳回）时不允许新建，返回阻塞版本信息
+        // 存在待审批版本：不允许编辑或新建，返回阻塞版本信息
         for (SurveyVersionDto version : versions) {
             if (VersionStatusEnum.PENDING_APPROVAL.getCode().equals(version.getStatus())) {
                 return createFail(surveyId, version,
                     "当前已有待审批版本V" + version.getVersionNo() + "，不能新建版本，请等待审批完成");
             }
+        }
+
+        // 存在已驳回版本：编辑该版本后重新提交审批（沿用同一版本，版本号不变，仅审批轮次递增）
+        for (SurveyVersionDto version : versions) {
             if (VersionStatusEnum.REJECTED.getCode().equals(version.getStatus())) {
-                return createFail(surveyId, version,
-                    "当前已有已驳回版本V" + version.getVersionNo() + "，请编辑该版本后重新提交审批");
+                if (sourceVersionId != null && !version.getId().equals(sourceVersionId)) {
+                    resetDraftFromSource(surveyId, version, requireSourceVersion(versions, sourceVersionId));
+                }
+                SurveyCreateResultDto result = buildCreateResult(surveyId, version);
+                result.setQuestionCount((int) surveyQuestionService.countEnabledQuestions(version.getId()));
+                return result;
             }
         }
 

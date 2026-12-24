@@ -2,6 +2,7 @@ package org.dromara.survey.survey.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -10,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import org.dromara.common.core.domain.model.LoginUser;
 import org.dromara.common.core.exception.ServiceException;
 import org.dromara.common.core.utils.StringUtils;
+import org.dromara.common.mybatis.core.page.PageQuery;
 import org.dromara.common.json.utils.JsonUtils;
 import org.dromara.common.satoken.utils.LoginHelper;
 import org.dromara.system.domain.vo.SysRoleVo;
@@ -17,6 +19,7 @@ import org.dromara.system.domain.vo.SysUserVo;
 import org.dromara.system.service.ISysRoleService;
 import org.dromara.system.service.ISysUserService;
 import org.dromara.survey.survey.event.SurveyPublishedEvent;
+import org.dromara.survey.notification.service.ISurveyNotificationService;
 import org.dromara.survey.survey.domain.SurveyApproval;
 import org.dromara.survey.survey.domain.SurveyApprovalTask;
 import org.dromara.survey.survey.domain.enums.VersionStatusEnum;
@@ -30,8 +33,12 @@ import org.dromara.survey.survey.service.ISurveyTextService;
 import org.dromara.survey.survey.service.ISurveyVersionService;
 import org.dromara.survey.survey.domain.dto.ApprovalDto;
 import org.dromara.survey.survey.domain.dto.ApprovalFlowDto;
+import org.dromara.survey.survey.domain.dto.ApprovalStatDto;
+import org.dromara.survey.survey.domain.dto.ApprovalStatQueryDto;
 import org.dromara.survey.survey.domain.dto.ApprovalSubmitResultDto;
 import org.dromara.survey.survey.domain.dto.ApprovalTaskDto;
+import org.dromara.survey.survey.domain.dto.ApprovalTaskQueryDto;
+import org.dromara.survey.survey.domain.dto.ApprovalTaskRecordDto;
 import org.dromara.survey.survey.domain.dto.SurveyDto;
 import org.dromara.survey.survey.domain.dto.SurveyVersionDto;
 import org.dromara.survey.survey.domain.dto.VersionApprovalBriefDto;
@@ -43,6 +50,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -76,6 +84,7 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
     private final ISurveyService surveyService;
     private final ISurveyTextService textService;
     private final ISurveyApprovalFlowService flowService;
+    private final ISurveyNotificationService notificationService;
     private final ApplicationEventPublisher eventPublisher;
 
     private record FlowNode(int level, String roleKey, List<Long> userIds, String orgScope) {
@@ -113,10 +122,14 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
         // §5.2 / §5.16 版本设置与逻辑规则配置态校验（提交审批前必须通过）
         versionService.validateSettingsForSubmit(versionId);
         questionService.validateQuestionConfigForSubmit(versionId);
-        List<FlowNode> nodes = resolveNodes(survey);
-        // §3.5.1 orgScope=DEPT 要求问卷归属科室非空
-        if (survey.getDeptId() == null && nodes.stream().anyMatch(n -> "DEPT".equals(n.orgScope()))) {
-            throw new ServiceException("问卷归属科室为空，无法匹配科室审批人");
+        // 一级审批按提交人所在科室匹配科室领导（提交人无科室时回退问卷归属科室）
+        Long submitterDeptId = user.getDeptId() != null ? user.getDeptId() : survey.getDeptId();
+        String submitterDeptName = user.getDeptId() != null && StringUtils.isNotBlank(user.getDeptName())
+            ? user.getDeptName() : survey.getDeptName();
+        List<FlowNode> nodes = resolveNodes(submitterDeptId);
+        // §3.5.1 orgScope=DEPT 要求提交人所在科室非空
+        if (submitterDeptId == null && nodes.stream().anyMatch(n -> "DEPT".equals(n.orgScope()))) {
+            throw new ServiceException("提交人所属科室为空，无法匹配科室审批人");
         }
         int totalLevels = nodes.stream().mapToInt(FlowNode::level).max().orElse(2);
         Date now = new Date();
@@ -129,8 +142,8 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
         approval.setFlowSnapshot(buildSnapshot(nodes));
         approval.setCurrentLevel(1);
         approval.setTotalLevels(totalLevels);
-        approval.setOrgId(survey.getDeptId());
-        approval.setOrgName(survey.getDeptName());
+        approval.setOrgId(submitterDeptId);
+        approval.setOrgName(submitterDeptName);
         approval.setSubmitterId(user.getUserId());
         approval.setSubmitterName(displayName(user));
         approval.setSubmitNote(submitNote);
@@ -153,7 +166,7 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
         }
         if (level > totalLevels) {
             approval.setCurrentLevel(totalLevels);
-            complete(approval, version, survey, now);
+            complete(approval, version, survey, now, user.getUserId(), displayName(user), totalLevels);
             return new ApprovalSubmitResultDto(approval.getId(), VersionStatusEnum.ACTIVE.getCode(), autoPassed);
         }
         approval.setCurrentLevel(level);
@@ -162,6 +175,7 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
         if (survey.getActiveVersionId() == null) {
             surveyService.markPendingApprovalIfNoActiveVersion(survey.getId());
         }
+        notifyPendingLevel(approval, version, survey, level, displayName(user), "SUBMIT_APPROVER");
         return new ApprovalSubmitResultDto(approval.getId(), VersionStatusEnum.PENDING_APPROVAL.getCode(), autoPassed);
     }
 
@@ -181,15 +195,21 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
             throw new ServiceException("审批实例已结束");
         }
         Date now = new Date();
+        String actorName = displayName(user);
+        Long actorId = user.getUserId();
+        int actorLevel = task.getLevelNo();
         task.setStatus(TASK_PASSED);
         task.setActTime(now);
-        task.setAssigneeId(user.getUserId());
-        task.setAssigneeName(displayName(user));
+        task.setAssigneeId(actorId);
+        task.setAssigneeName(actorName);
         task.setComment(comment);
         taskMapper.updateById(task);
+        notificationService.finishTodo(task.getId(), actorId, ISurveyNotificationService.TODO_HANDLED);
         if (!allTasksDone(approval.getId(), task.getLevelNo())) {
             return;
         }
+        // 节点审批结束：清理本版本全部待处理待办（同角色多人会生成多条待办）；进入下一节点时再重新生成
+        notificationService.finishTodosByVersion(approval.getVersionId(), ISurveyNotificationService.TODO_INVALID);
         SurveyVersionDto version = versionService.getVersion(approval.getVersionId());
         SurveyDto survey = surveyService.findBasic(approval.getSurveyId());
         List<FlowNode> nodes = parseNodes(approval.getFlowSnapshot());
@@ -199,9 +219,16 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
         Map<String, String> roleNames = loadRoleNames();
         int nextLevel = task.getLevelNo() + 1;
         int totalLevels = approval.getTotalLevels() == null ? task.getLevelNo() : approval.getTotalLevels();
+        Long finalActorId = actorId;
+        String finalActorName = actorName;
         while (nextLevel <= totalLevels) {
             createTasksForLevel(approval, nodes, nextLevel, submitter, actTime, roleNames);
             if (allTasksDone(approval.getId(), nextLevel)) {
+                // 该层因提交人即审批人自动通过，末级实际处理人为提交人
+                if (submitter.userId() != null) {
+                    finalActorId = submitter.userId();
+                    finalActorName = submitter.name();
+                }
                 nextLevel++;
             } else {
                 break;
@@ -209,10 +236,11 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
         }
         if (nextLevel > totalLevels) {
             approval.setCurrentLevel(totalLevels);
-            complete(approval, version, survey, now);
+            complete(approval, version, survey, now, finalActorId, finalActorName, totalLevels);
         } else {
             approval.setCurrentLevel(nextLevel);
             approvalMapper.updateById(approval);
+            notifyPass(approval, version, survey, actorLevel, nextLevel, actorId, actorName);
         }
     }
 
@@ -235,17 +263,23 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
             throw new ServiceException("审批实例已结束");
         }
         Date now = new Date();
+        String actorName = displayName(user);
+        Long actorId = user.getUserId();
+        int rejectLevel = task.getLevelNo();
         task.setStatus(TASK_REJECTED);
         task.setActTime(now);
-        task.setAssigneeId(user.getUserId());
-        task.setAssigneeName(displayName(user));
+        task.setAssigneeId(actorId);
+        task.setAssigneeName(actorName);
         task.setComment(comment);
         taskMapper.updateById(task);
+        notificationService.finishTodo(task.getId(), actorId, ISurveyNotificationService.TODO_HANDLED);
+        notificationService.finishTodosByVersion(approval.getVersionId(), ISurveyNotificationService.TODO_INVALID);
 
         approval.setStatus(APPROVAL_REJECTED);
         approval.setFinishTime(now);
         approvalMapper.updateById(approval);
         invalidatePendingTasks(approval.getId());
+        notifyReject(approval, rejectLevel, actorId, actorName, comment);
         versionService.markRejectedIfPending(approval.getVersionId());
         SurveyDto survey = surveyService.findBasic(approval.getSurveyId());
         if (survey != null && survey.getActiveVersionId() == null) {
@@ -275,6 +309,7 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
         approval.setFinishTime(now);
         approvalMapper.updateById(approval);
         invalidatePendingTasks(approval.getId());
+        notificationService.finishTodosByVersion(approval.getVersionId(), ISurveyNotificationService.TODO_INVALID);
         versionService.revertPendingToDraft(approval.getVersionId());
         SurveyDto survey = surveyService.findBasic(approval.getSurveyId());
         if (survey != null && survey.getActiveVersionId() == null) {
@@ -303,28 +338,190 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
     @Override
     public List<ApprovalTaskDto> myPendingTasks() {
         LoginUser user = requireLoginUser();
-        Set<String> roles = rolesOf(user);
-        LambdaQueryWrapper<SurveyApprovalTask> lqw = Wrappers.<SurveyApprovalTask>lambdaQuery()
-            .eq(SurveyApprovalTask::getStatus, TASK_PENDING);
-        if (roles.isEmpty()) {
-            lqw.eq(SurveyApprovalTask::getAssigneeId, user.getUserId());
-        } else {
-            // 指定人任务：assignee_id=本人；角色池任务：assignee_id 为空且角色命中，并按机构范围过滤（DEPT 仅限本部门）
-            Long deptId = user.getDeptId();
-            lqw.and(w -> w.eq(SurveyApprovalTask::getAssigneeId, user.getUserId())
-                .or(o -> o.isNull(SurveyApprovalTask::getAssigneeId)
-                    .in(SurveyApprovalTask::getRequiredRoleKey, roles)
-                    .and(s -> s.eq(SurveyApprovalTask::getOrgScope, "GLOBAL")
-                        .or(d -> d.eq(SurveyApprovalTask::getOrgScope, "DEPT")
-                            .eq(deptId != null, SurveyApprovalTask::getOrgId, deptId)
-                            .apply(deptId == null, "1 = 0")))));
-        }
+        LambdaQueryWrapper<SurveyApprovalTask> lqw = Wrappers.lambdaQuery();
+        applyPendingUserMatch(lqw, user);
         lqw.orderByDesc(SurveyApprovalTask::getCreateTime);
         List<ApprovalTaskDto> result = new ArrayList<>();
         for (SurveyApprovalTask task : taskMapper.selectList(lqw)) {
             result.add(toTaskDto(task));
         }
         return result;
+    }
+
+    /**
+     * 审批任务/记录分页查询：todo 待办 / done 已办 / all 所有审批记录
+     */
+    @Override
+    public Page<ApprovalTaskRecordDto> taskPage(ApprovalTaskQueryDto query, PageQuery pageQuery) {
+        ApprovalTaskQueryDto q = query == null ? new ApprovalTaskQueryDto() : query;
+        String scope = StringUtils.isBlank(q.getScope()) ? "todo" : q.getScope().trim().toLowerCase();
+        if (!"todo".equals(scope) && !"done".equals(scope) && !"all".equals(scope)) {
+            throw new ServiceException("查询范围非法: " + q.getScope());
+        }
+        LoginUser user = requireLoginUser();
+        LambdaQueryWrapper<SurveyApproval> approvalQuery = buildApprovalQueryWrapper(q);
+        if ("all".equals(scope)) {
+            approvalQuery.orderByDesc(SurveyApproval::getSubmitTime).orderByDesc(SurveyApproval::getId);
+            Page<SurveyApproval> page = approvalMapper.selectPage(pageQuery.build(), approvalQuery);
+            Page<ApprovalTaskRecordDto> result = new Page<>(page.getCurrent(), page.getSize(), page.getTotal());
+            List<ApprovalTaskRecordDto> records = new ArrayList<>(page.getRecords().size());
+            for (SurveyApproval approval : page.getRecords()) {
+                records.add(toTaskRecord(approval, null));
+            }
+            result.setRecords(records);
+            return result;
+        }
+        List<SurveyApproval> approvals = approvalMapper.selectList(approvalQuery.select(SurveyApproval::getId));
+        if (approvals.isEmpty()) {
+            Page<Object> empty = pageQuery == null ? new Page<>(1, 10, 0) : pageQuery.build();
+            Page<ApprovalTaskRecordDto> result = new Page<>(empty.getCurrent(), empty.getSize(), 0);
+            result.setRecords(new ArrayList<>());
+            return result;
+        }
+        Set<Long> approvalIds = new LinkedHashSet<>();
+        for (SurveyApproval approval : approvals) {
+            if (approval.getId() != null) {
+                approvalIds.add(approval.getId());
+            }
+        }
+        LambdaQueryWrapper<SurveyApprovalTask> taskQuery = Wrappers.lambdaQuery();
+        taskQuery.in(SurveyApprovalTask::getApprovalId, approvalIds);
+        if ("todo".equals(scope)) {
+            applyPendingUserMatch(taskQuery, user);
+        } else {
+            taskQuery.eq(SurveyApprovalTask::getAssigneeId, user.getUserId())
+                .in(SurveyApprovalTask::getStatus, Arrays.asList(TASK_PASSED, TASK_REJECTED));
+        }
+        taskQuery.ge(q.getActTimeStart() != null, SurveyApprovalTask::getActTime, q.getActTimeStart());
+        taskQuery.le(q.getActTimeEnd() != null, SurveyApprovalTask::getActTime, q.getActTimeEnd());
+        taskQuery.orderByDesc(SurveyApprovalTask::getCreateTime).orderByDesc(SurveyApprovalTask::getId);
+        Page<SurveyApprovalTask> page = taskMapper.selectPage(pageQuery.build(), taskQuery);
+        Map<Long, SurveyApproval> approvalMap = new HashMap<>();
+        Set<Long> pageApprovalIds = new LinkedHashSet<>();
+        for (SurveyApprovalTask task : page.getRecords()) {
+            if (task.getApprovalId() != null) {
+                pageApprovalIds.add(task.getApprovalId());
+            }
+        }
+        if (!pageApprovalIds.isEmpty()) {
+            approvalMapper.selectBatchIds(pageApprovalIds).forEach(a -> approvalMap.put(a.getId(), a));
+        }
+        Page<ApprovalTaskRecordDto> result = new Page<>(page.getCurrent(), page.getSize(), page.getTotal());
+        List<ApprovalTaskRecordDto> records = new ArrayList<>(page.getRecords().size());
+        for (SurveyApprovalTask task : page.getRecords()) {
+            records.add(toTaskRecord(approvalMap.get(task.getApprovalId()), task));
+        }
+        result.setRecords(records);
+        return result;
+    }
+
+    /**
+     * 审批数据统计：待我处理数 / 我已处理数 / 全部审批中数 / 全部审批通过数（支持按创建时间范围过滤）
+     */
+    @Override
+    public ApprovalStatDto statistics(ApprovalStatQueryDto query) {
+        ApprovalStatQueryDto q = query == null ? new ApprovalStatQueryDto() : query;
+        LoginUser user = requireLoginUser();
+        ApprovalStatDto dto = new ApprovalStatDto();
+        LambdaQueryWrapper<SurveyApprovalTask> pendingQuery = Wrappers.lambdaQuery();
+        applyPendingUserMatch(pendingQuery, user);
+        pendingQuery.ge(q.getCreateTimeStart() != null, SurveyApprovalTask::getCreateTime, q.getCreateTimeStart());
+        pendingQuery.le(q.getCreateTimeEnd() != null, SurveyApprovalTask::getCreateTime, q.getCreateTimeEnd());
+        dto.setMyPendingCount(taskMapper.selectCount(pendingQuery));
+        dto.setMyHandledCount(taskMapper.selectCount(Wrappers.<SurveyApprovalTask>lambdaQuery()
+            .eq(SurveyApprovalTask::getAssigneeId, user.getUserId())
+            .in(SurveyApprovalTask::getStatus, Arrays.asList(TASK_PASSED, TASK_REJECTED))
+            .ge(q.getCreateTimeStart() != null, SurveyApprovalTask::getCreateTime, q.getCreateTimeStart())
+            .le(q.getCreateTimeEnd() != null, SurveyApprovalTask::getCreateTime, q.getCreateTimeEnd())));
+        dto.setTotalApprovingCount(approvalMapper.selectCount(Wrappers.<SurveyApproval>lambdaQuery()
+            .eq(SurveyApproval::getStatus, APPROVAL_RUNNING)
+            .ge(q.getCreateTimeStart() != null, SurveyApproval::getCreateTime, q.getCreateTimeStart())
+            .le(q.getCreateTimeEnd() != null, SurveyApproval::getCreateTime, q.getCreateTimeEnd())));
+        dto.setTotalApprovedCount(approvalMapper.selectCount(Wrappers.<SurveyApproval>lambdaQuery()
+            .eq(SurveyApproval::getStatus, APPROVAL_PASSED)
+            .ge(q.getCreateTimeStart() != null, SurveyApproval::getCreateTime, q.getCreateTimeStart())
+            .le(q.getCreateTimeEnd() != null, SurveyApproval::getCreateTime, q.getCreateTimeEnd())));
+        return dto;
+    }
+
+    /**
+     * 当前用户可处理的待办任务条件（指定人任务或角色池+机构范围匹配）
+     */
+    private void applyPendingUserMatch(LambdaQueryWrapper<SurveyApprovalTask> lqw, LoginUser user) {
+        lqw.eq(SurveyApprovalTask::getStatus, TASK_PENDING);
+        Set<String> roles = rolesOf(user);
+        if (roles.isEmpty()) {
+            lqw.eq(SurveyApprovalTask::getAssigneeId, user.getUserId());
+            return;
+        }
+        // 指定人任务：assignee_id=本人；角色池任务：assignee_id 为空且角色命中，并按机构范围过滤（DEPT 仅限本部门）
+        Long deptId = user.getDeptId();
+        lqw.and(w -> w.eq(SurveyApprovalTask::getAssigneeId, user.getUserId())
+            .or(o -> o.isNull(SurveyApprovalTask::getAssigneeId)
+                .in(SurveyApprovalTask::getRequiredRoleKey, roles)
+                .and(s -> s.eq(SurveyApprovalTask::getOrgScope, "GLOBAL")
+                    .or(d -> d.eq(SurveyApprovalTask::getOrgScope, "DEPT")
+                        .eq(deptId != null, SurveyApprovalTask::getOrgId, deptId)
+                        .apply(deptId == null, "1 = 0")))));
+    }
+
+    /**
+     * 构建审批实例查询条件（关键字/部门/提交人/审批时间/审批状态）
+     */
+    private LambdaQueryWrapper<SurveyApproval> buildApprovalQueryWrapper(ApprovalTaskQueryDto q) {
+        LambdaQueryWrapper<SurveyApproval> lqw = Wrappers.lambdaQuery();
+        if (StringUtils.isNotBlank(q.getKeyword())) {
+            String kw = q.getKeyword().trim();
+            lqw.and(w -> w.like(SurveyApproval::getTitle, kw)
+                .or().apply("CAST(id AS CHAR) LIKE CONCAT('%', {0}, '%')", kw)
+                .or().like(SurveyApproval::getSubmitterName, kw));
+        }
+        lqw.eq(q.getDeptId() != null, SurveyApproval::getOrgId, q.getDeptId());
+        lqw.like(StringUtils.isNotBlank(q.getDeptName()), SurveyApproval::getOrgName, q.getDeptName());
+        lqw.eq(q.getSubmitterId() != null, SurveyApproval::getSubmitterId, q.getSubmitterId());
+        lqw.like(StringUtils.isNotBlank(q.getSubmitterName()), SurveyApproval::getSubmitterName, q.getSubmitterName());
+        lqw.ge(q.getSubmitTimeStart() != null, SurveyApproval::getSubmitTime, q.getSubmitTimeStart());
+        lqw.le(q.getSubmitTimeEnd() != null, SurveyApproval::getSubmitTime, q.getSubmitTimeEnd());
+        lqw.eq(q.getStatus() != null, SurveyApproval::getStatus, q.getStatus());
+        return lqw;
+    }
+
+    /**
+     * 审批实例与任务组装为列表记录 DTO
+     */
+    private ApprovalTaskRecordDto toTaskRecord(SurveyApproval approval, SurveyApprovalTask task) {
+        ApprovalTaskRecordDto dto = new ApprovalTaskRecordDto();
+        if (approval != null) {
+            dto.setApprovalId(approval.getId());
+            dto.setSurveyId(approval.getSurveyId());
+            dto.setVersionId(approval.getVersionId());
+            dto.setVersionNo(approval.getVersionNo());
+            dto.setTitle(approval.getTitle());
+            dto.setSubmitterId(approval.getSubmitterId());
+            dto.setSubmitterName(approval.getSubmitterName());
+            dto.setDeptId(approval.getOrgId());
+            dto.setDeptName(approval.getOrgName());
+            dto.setSubmitNote(approval.getSubmitNote());
+            dto.setSubmitSeq(approval.getSubmitSeq());
+            dto.setSubmitTime(approval.getSubmitTime());
+            dto.setFinishTime(approval.getFinishTime());
+            dto.setStatus(approval.getStatus());
+            dto.setCurrentLevel(approval.getCurrentLevel());
+            dto.setTotalLevels(approval.getTotalLevels());
+        }
+        if (task != null) {
+            dto.setTaskId(task.getId());
+            dto.setLevelNo(task.getLevelNo());
+            dto.setTaskMode(task.getTaskMode());
+            dto.setRequiredRoleKey(task.getRequiredRoleKey());
+            dto.setTaskStatus(task.getStatus());
+            dto.setAssigneeId(task.getAssigneeId());
+            dto.setAssigneeName(task.getAssigneeName());
+            dto.setActTime(task.getActTime());
+            dto.setComment(task.getComment());
+            dto.setTaskCreateTime(task.getCreateTime());
+        }
+        return dto;
     }
 
     // ---------- 内部辅助 ----------
@@ -369,10 +566,10 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
     }
 
     /**
-     * 解析问卷适用的审批节点（优先科室配置，其次全局默认配置）
+     * 解析适用的审批节点（优先科室配置，其次全局默认配置）
      */
-    private List<FlowNode> resolveNodes(SurveyDto survey) {
-        ApprovalFlowDto flow = flowService.resolveActiveFlow(survey.getDeptId());
+    private List<FlowNode> resolveNodes(Long deptId) {
+        ApprovalFlowDto flow = flowService.resolveActiveFlow(deptId);
         int t1 = 1;
         String v1 = LEVEL1_ROLE;
         int t2 = 1;
@@ -656,7 +853,8 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
     /**
      * 完成审批：审批单通过、旧版本置为已替代、当前版本生效并发布事件
      */
-    private void complete(SurveyApproval approval, SurveyVersionDto version, SurveyDto survey, Date now) {
+    private void complete(SurveyApproval approval, SurveyVersionDto version, SurveyDto survey, Date now,
+                          Long approverId, String approverName, Integer finalLevel) {
         approval.setStatus(APPROVAL_PASSED);
         approval.setFinishTime(now);
         approvalMapper.updateById(approval);
@@ -668,12 +866,275 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
         if (survey != null) {
             surveyService.publishVersion(survey.getId(), version.getId(), version.getVersionNo(), version.getTitle());
         }
+        notifyFinalPass(approval, version, survey, approverId, approverName,
+            finalLevel == null ? (approval.getTotalLevels() == null ? 2 : approval.getTotalLevels()) : finalLevel);
         // §3.0.6.1 事务提交后发布 SurveyPublishedEvent（监听方：投放域自动下发 + 事件 Outbox）
         eventPublisher.publishEvent(new SurveyPublishedEvent(
             version.getSurveyId(), version.getId(),
             version.getAutoDispatch() == null ? 0 : version.getAutoDispatch(),
             version.getDispatchDefaultJson() == null ? null : String.valueOf(version.getDispatchDefaultJson().hashCode()),
             now));
+    }
+
+    /**
+     * 审批层级名称
+     */
+    private String levelLabel(int level) {
+        if (level == 1) {
+            return "科室";
+        }
+        if (level == 2) {
+            return "院级";
+        }
+        return "第" + level + "级";
+    }
+
+    /**
+     * 取问卷名称（版本标题优先，缺失取问卷标题）
+     */
+    private String surveyTitle(SurveyVersionDto version, SurveyDto survey) {
+        if (version != null && StringUtils.isNotBlank(version.getTitle())) {
+            return version.getTitle();
+        }
+        if (survey != null && StringUtils.isNotBlank(survey.getTitle())) {
+            return survey.getTitle();
+        }
+        return "问卷";
+    }
+
+    /**
+     * 获取用户显示名（SysUserVo 版本）
+     */
+    private String displayName(SysUserVo user) {
+        if (user == null) {
+            return null;
+        }
+        if (StringUtils.isNotBlank(user.getNickName())) {
+            return user.getNickName();
+        }
+        if (StringUtils.isNotBlank(user.getUserName())) {
+            return user.getUserName();
+        }
+        return user.getUserId() == null ? null : String.valueOf(user.getUserId());
+    }
+
+    /**
+     * 按角色标识查询角色ID
+     */
+    private Long findRoleIdByKey(String roleKey) {
+        if (StringUtils.isBlank(roleKey)) {
+            return null;
+        }
+        for (SysRoleVo role : roleService.selectRoleAll()) {
+            if (role != null && roleKey.equals(role.getRoleKey())) {
+                return role.getRoleId();
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 解析审批任务的实际审批人（指定人直接取；角色池按角色 + 机构范围解析全部匹配用户）
+     */
+    private Map<Long, String> resolveTaskApprovers(SurveyApprovalTask task) {
+        Map<Long, String> result = new LinkedHashMap<>();
+        if (task == null) {
+            return result;
+        }
+        if (task.getAssigneeId() != null) {
+            String name = task.getAssigneeName();
+            if (StringUtils.isBlank(name)) {
+                name = displayName(userService.selectUserById(task.getAssigneeId()));
+            }
+            if (StringUtils.isBlank(name)) {
+                name = "用户" + task.getAssigneeId();
+            }
+            result.put(task.getAssigneeId(), name);
+            return result;
+        }
+        return resolveRolePoolApprovers(task);
+    }
+
+    /**
+     * 解析角色池任务的全部实际审批人（按角色 + 机构范围过滤）
+     */
+    private Map<Long, String> resolveRolePoolApprovers(SurveyApprovalTask task) {
+        Map<Long, String> result = new LinkedHashMap<>();
+        Long roleId = findRoleIdByKey(task.getRequiredRoleKey());
+        if (roleId == null) {
+            return result;
+        }
+        for (SysUserVo user : userService.selectUsersByRoleId(roleId)) {
+            if (user == null || user.getUserId() == null) {
+                continue;
+            }
+            if ("DEPT".equals(task.getOrgScope()) && task.getOrgId() != null
+                && !task.getOrgId().equals(user.getDeptId())) {
+                continue;
+            }
+            result.put(user.getUserId(), displayName(user));
+        }
+        return result;
+    }
+
+    /**
+     * 收集某一审批层级的全部实际审批人（合并任务行解析结果；角色池任务即使已被认领也按角色全量解析）
+     */
+    private Map<Long, String> collectLevelApprovers(Long approvalId, int levelNo) {
+        Map<Long, String> result = new LinkedHashMap<>();
+        if (approvalId == null) {
+            return result;
+        }
+        for (SurveyApprovalTask task : taskMapper.selectList(Wrappers.<SurveyApprovalTask>lambdaQuery()
+            .eq(SurveyApprovalTask::getApprovalId, approvalId)
+            .eq(SurveyApprovalTask::getLevelNo, levelNo))) {
+            if (StringUtils.isNotBlank(task.getRequiredRoleKey())) {
+                result.putAll(resolveRolePoolApprovers(task));
+            } else if (task.getAssigneeId() != null) {
+                String name = task.getAssigneeName();
+                if (StringUtils.isBlank(name)) {
+                    name = displayName(userService.selectUserById(task.getAssigneeId()));
+                }
+                if (StringUtils.isBlank(name)) {
+                    name = "用户" + task.getAssigneeId();
+                }
+                result.put(task.getAssigneeId(), name);
+            }
+        }
+        return result;
+    }
+
+    /**
+     * 审批待处理层级：向实际审批人发送待审批通知并生成待办（落库 + SSE）
+     */
+    private void notifyPendingLevel(SurveyApproval approval, SurveyVersionDto version, SurveyDto survey,
+                                    int levelNo, String prevApproverName, String eventType) {
+        List<SurveyApprovalTask> tasks = taskMapper.selectList(Wrappers.<SurveyApprovalTask>lambdaQuery()
+            .eq(SurveyApprovalTask::getApprovalId, approval.getId())
+            .eq(SurveyApprovalTask::getLevelNo, levelNo)
+            .eq(SurveyApprovalTask::getStatus, TASK_PENDING));
+        if (tasks.isEmpty()) {
+            return;
+        }
+        String title = surveyTitle(version, survey);
+        String submitterName = StringUtils.isBlank(approval.getSubmitterName()) ? "" : approval.getSubmitterName();
+        String label = levelLabel(levelNo);
+        String content;
+        String todoTitle;
+        if (levelNo == 1) {
+            content = "【提醒】问卷《" + title + "》待科室审批（提交人：" + submitterName + "），请及时审批";
+            todoTitle = "问卷待科室审批";
+        } else {
+            String prevLabel = levelLabel(levelNo - 1);
+            String prevName = StringUtils.isBlank(prevApproverName) ? submitterName : prevApproverName;
+            content = "【提醒】问卷《" + title + "》待" + label + "审批（" + prevLabel + "审批人：" + prevName + "），请及时审批";
+            todoTitle = "问卷待" + label + "审批";
+        }
+        Set<Long> notified = new LinkedHashSet<>();
+        for (SurveyApprovalTask task : tasks) {
+            for (Map.Entry<Long, String> entry : resolveTaskApprovers(task).entrySet()) {
+                if (!notified.add(entry.getKey())) {
+                    continue;
+                }
+                notificationService.sendNotification(entry.getKey(), entry.getValue(),
+                    ISurveyNotificationService.MODULE_SURVEY_APPROVAL, eventType,
+                    approval.getSurveyId(), approval.getVersionId(), todoTitle, content);
+                notificationService.createTodo(entry.getKey(), entry.getValue(),
+                    ISurveyNotificationService.MODULE_SURVEY_APPROVAL,
+                    approval.getSurveyId(), approval.getVersionId(), approval.getId(),
+                    task.getId(), levelNo, todoTitle, content);
+            }
+        }
+    }
+
+    /**
+     * 层级审批通过通知：提交通知人 + 同节点其他审批人 + 下一节点待审批通知与待办
+     */
+    private void notifyPass(SurveyApproval approval, SurveyVersionDto version, SurveyDto survey,
+                            int passedLevel, int nextLevel, Long actorId, String actorName) {
+        String title = surveyTitle(version, survey);
+        String curLabel = levelLabel(passedLevel);
+        String nextLabel = levelLabel(nextLevel);
+        Long submitterId = approval.getSubmitterId();
+        if (submitterId != null) {
+            String content = "【提醒】您提交的问卷《" + title + "》" + curLabel + "审批已通过（审批人："
+                + actorName + "），已流转至" + nextLabel + "审批";
+            notificationService.sendNotification(submitterId, approval.getSubmitterName(),
+                ISurveyNotificationService.MODULE_SURVEY_APPROVAL,
+                "L" + passedLevel + "_PASS_SUBMITTER", approval.getSurveyId(), approval.getVersionId(),
+                "问卷审批通过", content);
+        }
+        for (Map.Entry<Long, String> entry : collectLevelApprovers(approval.getId(), passedLevel).entrySet()) {
+            if (entry.getKey().equals(actorId) || entry.getKey().equals(submitterId)) {
+                continue;
+            }
+            String content = "【提醒】问卷《" + title + "》" + curLabel + "审批已通过（审批人："
+                + actorName + "），已流转至" + nextLabel + "审批";
+            notificationService.sendNotification(entry.getKey(), entry.getValue(),
+                ISurveyNotificationService.MODULE_SURVEY_APPROVAL,
+                "L" + passedLevel + "_PASS_OTHER", approval.getSurveyId(), approval.getVersionId(),
+                "问卷审批通过", content);
+        }
+        notifyPendingLevel(approval, version, survey, nextLevel, actorName,
+            "L" + passedLevel + "_PASS_NEXT");
+    }
+
+    /**
+     * 末级审批通过通知：提交人 + 同节点其他审批人；并失效该审批单剩余待办
+     */
+    private void notifyFinalPass(SurveyApproval approval, SurveyVersionDto version, SurveyDto survey,
+                                 Long approverId, String approverName, int finalLevel) {
+        String title = surveyTitle(version, survey);
+        String label = levelLabel(finalLevel);
+        Long submitterId = approval.getSubmitterId();
+        if (submitterId != null) {
+            String content = "【提醒】您提交的问卷《" + title + "》已通过" + label + "审批（审批人："
+                + approverName + "）";
+            notificationService.sendNotification(submitterId, approval.getSubmitterName(),
+                ISurveyNotificationService.MODULE_SURVEY_APPROVAL,
+                "L" + finalLevel + "_PASS_SUBMITTER", approval.getSurveyId(), approval.getVersionId(),
+                "问卷审批通过", content);
+        }
+        for (Map.Entry<Long, String> entry : collectLevelApprovers(approval.getId(), finalLevel).entrySet()) {
+            if (entry.getKey().equals(approverId) || entry.getKey().equals(submitterId)) {
+                continue;
+            }
+            String content = "【提醒】问卷《" + title + "》" + label + "审批已通过（审批人："
+                + approverName + "）";
+            notificationService.sendNotification(entry.getKey(), entry.getValue(),
+                ISurveyNotificationService.MODULE_SURVEY_APPROVAL,
+                "L" + finalLevel + "_PASS_OTHER", approval.getSurveyId(), approval.getVersionId(),
+                "问卷审批通过", content);
+        }
+        notificationService.finishTodosByVersion(approval.getVersionId(), ISurveyNotificationService.TODO_INVALID);
+    }
+
+    /**
+     * 审批驳回通知：提交人（带驳回意见）+ 同节点其他审批人
+     */
+    private void notifyReject(SurveyApproval approval, int levelNo, Long actorId, String actorName, String comment) {
+        String title = StringUtils.isNotBlank(approval.getTitle()) ? approval.getTitle() : "问卷";
+        String label = levelLabel(levelNo);
+        Long submitterId = approval.getSubmitterId();
+        if (submitterId != null) {
+            String content = "【提醒】您提交的问卷《" + title + "》被" + label + "审批驳回（审批人："
+                + actorName + "），驳回意见：" + comment + "，请修改后重新提交";
+            notificationService.sendNotification(submitterId, approval.getSubmitterName(),
+                ISurveyNotificationService.MODULE_SURVEY_APPROVAL,
+                "L" + levelNo + "_REJECT_SUBMITTER", approval.getSurveyId(), approval.getVersionId(),
+                "问卷审批驳回", content);
+        }
+        for (Map.Entry<Long, String> entry : collectLevelApprovers(approval.getId(), levelNo).entrySet()) {
+            if (entry.getKey().equals(actorId) || entry.getKey().equals(submitterId)) {
+                continue;
+            }
+            String content = "【提醒】问卷《" + title + "》" + label + "审批已驳回（审批人："
+                + actorName + "），已退回提交人修改";
+            notificationService.sendNotification(entry.getKey(), entry.getValue(),
+                ISurveyNotificationService.MODULE_SURVEY_APPROVAL,
+                "L" + levelNo + "_REJECT_OTHER", approval.getSurveyId(), approval.getVersionId(),
+                "问卷审批驳回", content);
+        }
     }
 
     /**

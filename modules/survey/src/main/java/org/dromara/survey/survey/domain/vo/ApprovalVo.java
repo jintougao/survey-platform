@@ -36,6 +36,10 @@ public class ApprovalVo implements Serializable {
      */
     private Integer status;
     /**
+     * 审批状态中文名
+     */
+    private String statusLabel;
+    /**
      * 审批流快照 JSON
      */
     private String flowSnapshot;

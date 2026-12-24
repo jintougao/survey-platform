@@ -1,6 +1,8 @@
 package org.dromara.survey.survey.converter;
 
 import org.dromara.survey.survey.domain.vo.ApprovalFlowVo;
+import org.dromara.survey.survey.domain.vo.ApprovalStatQueryVo;
+import org.dromara.survey.survey.domain.vo.ApprovalStatVo;
 import org.dromara.survey.survey.domain.vo.ApprovalSubmitResultVo;
 import org.dromara.survey.survey.domain.vo.ApprovalTaskQueryVo;
 import org.dromara.survey.survey.domain.vo.ApprovalTaskRecordVo;
@@ -8,6 +10,8 @@ import org.dromara.survey.survey.domain.vo.ApprovalTaskVo;
 import org.dromara.survey.survey.domain.vo.ApprovalVo;
 import org.dromara.survey.survey.domain.dto.ApprovalDto;
 import org.dromara.survey.survey.domain.dto.ApprovalFlowDto;
+import org.dromara.survey.survey.domain.dto.ApprovalStatDto;
+import org.dromara.survey.survey.domain.dto.ApprovalStatQueryDto;
 import org.dromara.survey.survey.domain.dto.ApprovalSubmitResultDto;
 import org.dromara.survey.survey.domain.dto.ApprovalTaskDto;
 import org.dromara.survey.survey.domain.dto.ApprovalTaskQueryDto;
@@ -82,6 +86,7 @@ public final class ApprovalConverter {
         vo.setId(dto.getId());
         vo.setApprovalId(dto.getApprovalId());
         vo.setLevelNo(dto.getLevelNo());
+        vo.setLevelLabel(levelLabel(dto.getLevelNo()));
         vo.setTaskMode(dto.getTaskMode());
         vo.setRequiredRoleKey(dto.getRequiredRoleKey());
         vo.setOrgScope(dto.getOrgScope());
@@ -90,6 +95,7 @@ public final class ApprovalConverter {
         vo.setAssigneeId(dto.getAssigneeId());
         vo.setAssigneeName(dto.getAssigneeName());
         vo.setStatus(dto.getStatus());
+        vo.setStatusLabel(taskStatusLabel(dto.getStatus()));
         vo.setActTime(dto.getActTime());
         vo.setComment(dto.getComment());
         vo.setCreateTime(dto.getCreateTime());
@@ -110,6 +116,7 @@ public final class ApprovalConverter {
         vo.setVersionNo(dto.getVersionNo());
         vo.setTitle(dto.getTitle());
         vo.setStatus(dto.getStatus());
+        vo.setStatusLabel(approvalStatusLabel(dto.getStatus()));
         vo.setFlowSnapshot(dto.getFlowSnapshot());
         vo.setCurrentLevel(dto.getCurrentLevel());
         vo.setTotalLevels(dto.getTotalLevels());
@@ -150,6 +157,32 @@ public final class ApprovalConverter {
             vo.setApprovalId(dto.getApprovalId());
             vo.setVersionStatus(dto.getVersionStatus());
             vo.setAutoPassed(dto.getAutoPassed());
+        }
+        return vo;
+    }
+
+    /**
+     * 审批数据统计查询 VO 转 DTO
+     */
+    public static ApprovalStatQueryDto toStatQueryDto(ApprovalStatQueryVo vo) {
+        ApprovalStatQueryDto dto = new ApprovalStatQueryDto();
+        if (vo != null) {
+            dto.setCreateTimeStart(vo.getCreateTimeStart());
+            dto.setCreateTimeEnd(vo.getCreateTimeEnd());
+        }
+        return dto;
+    }
+
+    /**
+     * 审批数据统计 DTO 转 VO
+     */
+    public static ApprovalStatVo toStatVo(ApprovalStatDto dto) {
+        ApprovalStatVo vo = new ApprovalStatVo();
+        if (dto != null) {
+            vo.setMyPendingCount(dto.getMyPendingCount());
+            vo.setMyHandledCount(dto.getMyHandledCount());
+            vo.setTotalApprovingCount(dto.getTotalApprovingCount());
+            vo.setTotalApprovedCount(dto.getTotalApprovedCount());
         }
         return vo;
     }
@@ -213,6 +246,20 @@ public final class ApprovalConverter {
         vo.setComment(dto.getComment());
         vo.setTaskCreateTime(dto.getTaskCreateTime());
         return vo;
+    }
+
+    /**
+     * 审批层级中文名
+     */
+    private static String levelLabel(Integer levelNo) {
+        if (levelNo == null) {
+            return "";
+        }
+        return switch (levelNo) {
+            case 1 -> "科室审批";
+            case 2 -> "院级审批";
+            default -> "第" + levelNo + "级审批";
+        };
     }
 
     /**

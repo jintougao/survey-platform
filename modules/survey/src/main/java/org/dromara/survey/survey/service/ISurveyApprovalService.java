@@ -3,6 +3,8 @@ package org.dromara.survey.survey.service;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import org.dromara.common.mybatis.core.page.PageQuery;
 import org.dromara.survey.survey.domain.dto.ApprovalDto;
+import org.dromara.survey.survey.domain.dto.ApprovalStatDto;
+import org.dromara.survey.survey.domain.dto.ApprovalStatQueryDto;
 import org.dromara.survey.survey.domain.dto.ApprovalSubmitResultDto;
 import org.dromara.survey.survey.domain.dto.ApprovalTaskDto;
 import org.dromara.survey.survey.domain.dto.ApprovalTaskQueryDto;
@@ -55,6 +57,11 @@ public interface ISurveyApprovalService {
      * @return 审批任务/记录分页（元素为 DTO）
      */
     Page<ApprovalTaskRecordDto> taskPage(ApprovalTaskQueryDto query, PageQuery pageQuery);
+
+    /**
+     * 审批数据统计：待我处理数 / 我已处理数 / 全部审批中数 / 全部审批通过数（支持按创建时间范围过滤）
+     */
+    ApprovalStatDto statistics(ApprovalStatQueryDto query);
 
     /**
      * 查询问卷各版本最近一次审批的审批人与审批时间

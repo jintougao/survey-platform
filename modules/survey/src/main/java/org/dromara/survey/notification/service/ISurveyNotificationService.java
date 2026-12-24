@@ -55,12 +55,7 @@ public interface ISurveyNotificationService {
     void finishTodo(Long taskId, Long userId, int status);
 
     /**
-     * 将指定任务下除指定用户外的待处理待办置为已失效
+     * 将指定版本下全部待处理待办置为指定状态（任一节点审批结束/流转时清理同版本各审批人的待办）
      */
-    void invalidateOtherTodos(Long taskId, Long excludeUserId);
-
-    /**
-     * 将审批实例下全部待处理待办置为指定状态（已处理/已失效）
-     */
-    void finishTodosByApproval(Long approvalId, int status);
+    void finishTodosByVersion(Long versionId, int status);
 }

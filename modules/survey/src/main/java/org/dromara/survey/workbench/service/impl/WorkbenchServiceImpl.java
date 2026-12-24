@@ -54,8 +54,8 @@ public class WorkbenchServiceImpl implements IWorkbenchService {
         // 生效中投放任务数（状态2）
         result.put("deliveryActive", count(deliveryMapper.selectCount(Wrappers.<SurveyDelivery>lambdaQuery()
             .eq(SurveyDelivery::getStatus, 2))));
-        // 待处理工单数（状态0~3）
-        result.put("ticketPending", count(ticketMapper.selectCount(Wrappers.<SurveyTicket>lambdaQuery()
+        // 待处理工单数（状态0~3，按工单数据权限过滤）
+        result.put("ticketPending", count(ticketMapper.selectCountDataScope(Wrappers.<SurveyTicket>lambdaQuery()
             .in(SurveyTicket::getStatus, List.of(0, 1, 2, 3)))));
         // 当前登录人待审批待办数
         result.put("approvalPending", (long) approvalService.myPendingTasks().size());
@@ -105,8 +105,8 @@ public class WorkbenchServiceImpl implements IWorkbenchService {
     public Map<String, Object> todos() {
         Map<String, Object> result = new LinkedHashMap<>();
         List<Map<String, Object>> tickets = new ArrayList<>();
-        // 待处理工单（状态0~3）按ID倒序取最近20条
-        for (SurveyTicket ticket : ticketMapper.selectList(Wrappers.<SurveyTicket>lambdaQuery()
+        // 待处理工单（状态0~3，按工单数据权限过滤）按ID倒序取最近20条
+        for (SurveyTicket ticket : ticketMapper.selectListDataScope(Wrappers.<SurveyTicket>lambdaQuery()
             .in(SurveyTicket::getStatus, List.of(0, 1, 2, 3))
             .orderByDesc(SurveyTicket::getId)
             .last("limit 20"))) {

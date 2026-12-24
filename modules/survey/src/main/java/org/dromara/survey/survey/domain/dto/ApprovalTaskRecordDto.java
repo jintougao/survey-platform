@@ -43,6 +43,10 @@ public class ApprovalTaskRecordDto implements Serializable {
     private Date finishTime;
     /** 审批状态：0审批中 1已通过 2已驳回 3已撤销 */
     private Integer status;
+    /** 当前审批状态：1科室审批 2院级审批 3审批通过 4审批驳回（等同问卷版本审批状态，非任务状态） */
+    private Integer currentApprovalStatus;
+    /** 当前审批状态中文名 */
+    private String currentApprovalStatusLabel;
     /** 当前审批层级 */
     private Integer currentLevel;
     /** 总审批层级数 */

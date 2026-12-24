@@ -232,6 +232,8 @@ public final class ApprovalConverter {
         vo.setFinishTime(dto.getFinishTime());
         vo.setStatus(dto.getStatus());
         vo.setStatusLabel(approvalStatusLabel(dto.getStatus()));
+        vo.setCurrentApprovalStatus(dto.getCurrentApprovalStatus());
+        vo.setCurrentApprovalStatusLabel(dto.getCurrentApprovalStatusLabel());
         vo.setCurrentLevel(dto.getCurrentLevel());
         vo.setTotalLevels(dto.getTotalLevels());
         vo.setTaskId(dto.getTaskId());

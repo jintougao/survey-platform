@@ -12,6 +12,7 @@ import org.dromara.common.core.domain.model.LoginUser;
 import org.dromara.common.core.exception.ServiceException;
 import org.dromara.common.core.utils.StringUtils;
 import org.dromara.common.mybatis.core.page.PageQuery;
+import org.dromara.common.mybatis.helper.DataPermissionHelper;
 import org.dromara.common.json.utils.JsonUtils;
 import org.dromara.common.satoken.utils.LoginHelper;
 import org.dromara.system.domain.vo.SysRoleVo;
@@ -22,6 +23,7 @@ import org.dromara.survey.survey.event.SurveyPublishedEvent;
 import org.dromara.survey.notification.service.ISurveyNotificationService;
 import org.dromara.survey.survey.domain.SurveyApproval;
 import org.dromara.survey.survey.domain.SurveyApprovalTask;
+import org.dromara.survey.survey.domain.enums.ApprovalCurrentStatusEnum;
 import org.dromara.survey.survey.domain.enums.VersionStatusEnum;
 import org.dromara.survey.survey.mapper.SurveyApprovalMapper;
 import org.dromara.survey.survey.mapper.SurveyApprovalTaskMapper;
@@ -74,6 +76,14 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
     private static final int TASK_INVALID = 3;
     private static final String LEVEL1_ROLE = "dept_leader";
     private static final String LEVEL2_ROLE = "hospital_admin";
+    /**
+     * 版本最新一轮审批实例条件：同一 version_id 下取 submit_seq 最大、id 最大的一条
+     */
+    private static final String LATEST_APPROVAL_SQL =
+        "not exists (select 1 from survey_approval latest "
+            + "where latest.version_id = survey_approval.version_id "
+            + "and (latest.submit_seq > survey_approval.submit_seq "
+            + "or (latest.submit_seq = survey_approval.submit_seq and latest.id > survey_approval.id)))";
 
     private final SurveyApprovalMapper approvalMapper;
     private final SurveyApprovalTaskMapper taskMapper;
@@ -112,10 +122,10 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
         if (questionCount == 0) {
             throw new ServiceException("请先添加题目");
         }
-        // 同一版本不允许同时存在进行中的审批实例
-        Long running = approvalMapper.selectCount(Wrappers.<SurveyApproval>lambdaQuery()
+        // 同一版本不允许同时存在进行中的审批实例（内部唯一性校验忽略数据权限）
+        Long running = DataPermissionHelper.ignore(() -> approvalMapper.selectCount(Wrappers.<SurveyApproval>lambdaQuery()
             .eq(SurveyApproval::getVersionId, versionId)
-            .eq(SurveyApproval::getStatus, APPROVAL_RUNNING));
+            .eq(SurveyApproval::getStatus, APPROVAL_RUNNING)));
         if (running != null && running > 0) {
             throw new ServiceException("该版本已有审批中的申请");
         }
@@ -208,7 +218,8 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
         if (!canAct(task, user)) {
             throw new ServiceException("无权审批该任务");
         }
-        SurveyApproval approval = approvalMapper.selectById(task.getApprovalId());
+        // 审批动作按任务资格（指定人/角色+机构范围）校验，加载审批实例忽略列表数据权限
+        SurveyApproval approval = DataPermissionHelper.ignore(() -> approvalMapper.selectById(task.getApprovalId()));
         if (approval == null || !Integer.valueOf(APPROVAL_RUNNING).equals(approval.getStatus())) {
             throw new ServiceException("审批实例已结束");
         }
@@ -284,7 +295,8 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
         if (!canAct(task, user)) {
             throw new ServiceException("无权审批该任务");
         }
-        SurveyApproval approval = approvalMapper.selectById(task.getApprovalId());
+        // 审批动作按任务资格（指定人/角色+机构范围）校验，加载审批实例忽略列表数据权限
+        SurveyApproval approval = DataPermissionHelper.ignore(() -> approvalMapper.selectById(task.getApprovalId()));
         if (approval == null || !Integer.valueOf(APPROVAL_RUNNING).equals(approval.getStatus())) {
             throw new ServiceException("审批实例已结束");
         }
@@ -325,7 +337,8 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
     @Transactional(rollbackFor = Exception.class)
     public void withdraw(Long approvalId) {
         LoginUser user = requireLoginUser();
-        SurveyApproval approval = approvalMapper.selectById(approvalId);
+        // 撤回动作按提交人身份校验，加载审批实例忽略列表数据权限
+        SurveyApproval approval = DataPermissionHelper.ignore(() -> approvalMapper.selectById(approvalId));
         if (approval == null) {
             throw new ServiceException("审批实例不存在");
         }
@@ -353,12 +366,12 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
     }
 
     /**
-     * 查询版本的全部审批记录（按提交轮次升序）
+     * 查询版本的全部审批记录（按提交轮次升序；带审批表数据权限）
      */
     @Override
     public List<ApprovalDto> listByVersion(Long versionId) {
-        // 按提交轮次升序返回版本全部审批记录
-        List<SurveyApproval> approvals = approvalMapper.selectList(Wrappers.<SurveyApproval>lambdaQuery()
+        // 按提交轮次升序返回版本全部审批记录（数据权限按提交人科室/提交人过滤）
+        List<SurveyApproval> approvals = approvalMapper.selectListDataScope(Wrappers.<SurveyApproval>lambdaQuery()
             .eq(SurveyApproval::getVersionId, versionId)
             .orderByAsc(SurveyApproval::getSubmitSeq));
         List<ApprovalDto> result = new ArrayList<>();
@@ -385,7 +398,9 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
     }
 
     /**
-     * 审批任务/记录分页查询：todo 待办 / done 已办 / all 所有审批记录
+     * 审批任务/记录分页查询（按试卷版本返回：一个版本一行）
+     * <p>同一版本多轮审批/多个审批节点时，仅取该版本最新一轮审批实例；当前用户仅展示其在该版本最新节点记录，
+     * todo 仅返回本人可处理的待处理节点，done 仅返回本人已处理的节点，all 返回数据权限范围内全部版本。</p>
      */
     @Override
     public Page<ApprovalTaskRecordDto> taskPage(ApprovalTaskQueryDto query, PageQuery pageQuery) {
@@ -395,64 +410,179 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
             throw new ServiceException("查询范围非法: " + q.getScope());
         }
         LoginUser user = requireLoginUser();
-        LambdaQueryWrapper<SurveyApproval> approvalQuery = buildApprovalQueryWrapper(q);
-        // scope=all：按审批实例维度分页返回全部审批记录
         if ("all".equals(scope)) {
-            approvalQuery.orderByDesc(SurveyApproval::getSubmitTime).orderByDesc(SurveyApproval::getId);
-            Page<SurveyApproval> page = approvalMapper.selectPage(pageQuery.build(), approvalQuery);
-            Page<ApprovalTaskRecordDto> result = new Page<>(page.getCurrent(), page.getSize(), page.getTotal());
-            List<ApprovalTaskRecordDto> records = new ArrayList<>(page.getRecords().size());
-            for (SurveyApproval approval : page.getRecords()) {
-                records.add(toTaskRecord(approval, null));
+            return taskPageAll(q, user, pageQuery);
+        }
+        return taskPageByTask(scope, q, user, pageQuery);
+    }
+
+    /**
+     * 全部审批记录分页：按版本取最新一轮审批实例（受审批表数据权限控制）
+     */
+    private Page<ApprovalTaskRecordDto> taskPageAll(ApprovalTaskQueryDto q, LoginUser user, PageQuery pageQuery) {
+        LambdaQueryWrapper<SurveyApproval> approvalQuery = buildApprovalQueryWrapper(q);
+        // 一个版本只保留最新一轮审批实例
+        approvalQuery.apply(LATEST_APPROVAL_SQL);
+        approvalQuery.orderByDesc(SurveyApproval::getSubmitTime).orderByDesc(SurveyApproval::getId);
+        Page<SurveyApproval> pageParam = pageQuery == null ? new Page<>(1, 10) : pageQuery.build();
+        // 审批表数据权限：按提交人科室/提交人过滤
+        Page<SurveyApproval> page = approvalMapper.selectPageDataScope(pageParam, approvalQuery);
+        // 展示当前用户在该版本最新一轮中的最新节点；无本人节点时回退展示该轮最新节点
+        Map<Long, SurveyApprovalTask> taskMap = loadLatestTasks(page.getRecords(), user, true);
+        return buildTaskRecordPage(page, taskMap);
+    }
+
+    /**
+     * 待办/已办分页：以任务归属筛选版本，再按版本取最新一轮审批实例（一个版本一行）
+     */
+    private Page<ApprovalTaskRecordDto> taskPageByTask(String scope, ApprovalTaskQueryDto q, LoginUser user, PageQuery pageQuery) {
+        LambdaQueryWrapper<SurveyApprovalTask> taskQuery = Wrappers.lambdaQuery();
+        if ("todo".equals(scope)) {
+            // 待办：当前用户可处理的待处理任务（指定人或角色池+机构范围）
+            applyPendingUserMatch(taskQuery, user);
+            taskQuery.orderByDesc(SurveyApprovalTask::getLevelNo)
+                .orderByDesc(SurveyApprovalTask::getCreateTime)
+                .orderByDesc(SurveyApprovalTask::getId);
+        } else {
+            // 已办：本人已通过/已驳回的任务，支持按处理时间过滤
+            taskQuery.eq(SurveyApprovalTask::getAssigneeId, user.getUserId())
+                .in(SurveyApprovalTask::getStatus, Arrays.asList(TASK_PASSED, TASK_REJECTED))
+                .ge(q.getActTimeStart() != null, SurveyApprovalTask::getActTime, q.getActTimeStart())
+                .le(q.getActTimeEnd() != null, SurveyApprovalTask::getActTime, q.getActTimeEnd())
+                .orderByDesc(SurveyApprovalTask::getActTime)
+                .orderByDesc(SurveyApprovalTask::getLevelNo)
+                .orderByDesc(SurveyApprovalTask::getId);
+        }
+        List<SurveyApprovalTask> tasks = taskMapper.selectList(taskQuery);
+        if (tasks.isEmpty()) {
+            return emptyTaskRecordPage(pageQuery);
+        }
+        // 每条审批实例取当前用户最新的一条节点任务（按层级、时间倒序）
+        Map<Long, SurveyApprovalTask> taskByApproval = new LinkedHashMap<>();
+        for (SurveyApprovalTask task : tasks) {
+            if (task.getApprovalId() != null) {
+                taskByApproval.putIfAbsent(task.getApprovalId(), task);
             }
-            result.setRecords(records);
+        }
+        if ("done".equals(scope)) {
+            // 同一审批实例下仍有本人待处理任务时，说明该版本最新节点是待办，不再在已办展示
+            LambdaQueryWrapper<SurveyApprovalTask> pendingQuery = Wrappers.lambdaQuery();
+            applyPendingUserMatch(pendingQuery, user);
+            for (SurveyApprovalTask pending : taskMapper.selectList(pendingQuery.select(SurveyApprovalTask::getApprovalId))) {
+                if (pending.getApprovalId() != null) {
+                    taskByApproval.remove(pending.getApprovalId());
+                }
+            }
+            if (taskByApproval.isEmpty()) {
+                return emptyTaskRecordPage(pageQuery);
+            }
+        }
+        LambdaQueryWrapper<SurveyApproval> approvalQuery = buildApprovalQueryWrapper(q);
+        approvalQuery.in(SurveyApproval::getId, taskByApproval.keySet());
+        // 待办/已办按任务归属精确筛选（忽略审批表数据权限，避免跨科室指定审批人看不到本人任务）
+        approvalQuery.apply(LATEST_APPROVAL_SQL);
+        if ("todo".equals(scope)) {
+            approvalQuery.eq(SurveyApproval::getStatus, APPROVAL_RUNNING);
+        }
+        approvalQuery.orderByDesc(SurveyApproval::getSubmitTime).orderByDesc(SurveyApproval::getId);
+        Page<SurveyApproval> pageParam = pageQuery == null ? new Page<>(1, 10) : pageQuery.build();
+        Page<SurveyApproval> page = DataPermissionHelper.ignore(() -> approvalMapper.selectPage(pageParam, approvalQuery));
+        return buildTaskRecordPage(page, taskByApproval);
+    }
+
+    /**
+     * 批量加载审批实例的任务，并选出当前用户在该版本最新一轮中的最新节点任务
+     *
+     * @param fallbackLatest 当前用户无节点任务时是否回退取该审批实例的最新节点任务（all 范围使用）
+     */
+    private Map<Long, SurveyApprovalTask> loadLatestTasks(List<SurveyApproval> approvals, LoginUser user,
+                                                          boolean fallbackLatest) {
+        Map<Long, SurveyApprovalTask> result = new HashMap<>();
+        if (approvals == null || approvals.isEmpty()) {
             return result;
         }
-        // 非 all 范围：先按条件筛出审批实例，再据此分页查询任务
-        List<SurveyApproval> approvals = approvalMapper.selectList(approvalQuery.select(SurveyApproval::getId));
-        if (approvals.isEmpty()) {
-            // 无匹配审批实例时返回空分页
-            Page<Object> empty = pageQuery == null ? new Page<>(1, 10, 0) : pageQuery.build();
-            Page<ApprovalTaskRecordDto> result = new Page<>(empty.getCurrent(), empty.getSize(), 0);
-            result.setRecords(new ArrayList<>());
-            return result;
-        }
-        Set<Long> approvalIds = new LinkedHashSet<>();
+        List<Long> approvalIds = new ArrayList<>();
         for (SurveyApproval approval : approvals) {
-            if (approval.getId() != null) {
+            if (approval != null && approval.getId() != null) {
                 approvalIds.add(approval.getId());
             }
         }
-        LambdaQueryWrapper<SurveyApprovalTask> taskQuery = Wrappers.lambdaQuery();
-        taskQuery.in(SurveyApprovalTask::getApprovalId, approvalIds);
-        // todo：匹配当前用户可处理的待办任务；done：本人作为处理人且已通过/驳回的任务
-        if ("todo".equals(scope)) {
-            applyPendingUserMatch(taskQuery, user);
-        } else {
-            taskQuery.eq(SurveyApprovalTask::getAssigneeId, user.getUserId())
-                .in(SurveyApprovalTask::getStatus, Arrays.asList(TASK_PASSED, TASK_REJECTED));
+        if (approvalIds.isEmpty()) {
+            return result;
         }
-        taskQuery.ge(q.getActTimeStart() != null, SurveyApprovalTask::getActTime, q.getActTimeStart());
-        taskQuery.le(q.getActTimeEnd() != null, SurveyApprovalTask::getActTime, q.getActTimeEnd());
-        taskQuery.orderByDesc(SurveyApprovalTask::getCreateTime).orderByDesc(SurveyApprovalTask::getId);
-        Page<SurveyApprovalTask> page = taskMapper.selectPage(pageQuery.build(), taskQuery);
-        // 批量回填分页任务对应的审批实例信息
-        Map<Long, SurveyApproval> approvalMap = new HashMap<>();
-        Set<Long> pageApprovalIds = new LinkedHashSet<>();
-        for (SurveyApprovalTask task : page.getRecords()) {
-            if (task.getApprovalId() != null) {
-                pageApprovalIds.add(task.getApprovalId());
+        // 按层级倒序、时间倒序加载任务，确保同一版本优先取到最新节点
+        List<SurveyApprovalTask> tasks = taskMapper.selectList(Wrappers.<SurveyApprovalTask>lambdaQuery()
+            .in(SurveyApprovalTask::getApprovalId, approvalIds)
+            .orderByDesc(SurveyApprovalTask::getLevelNo)
+            .orderByDesc(SurveyApprovalTask::getCreateTime)
+            .orderByDesc(SurveyApprovalTask::getId));
+        Map<Long, List<SurveyApprovalTask>> grouped = new LinkedHashMap<>();
+        for (SurveyApprovalTask task : tasks) {
+            if (task != null && task.getApprovalId() != null) {
+                grouped.computeIfAbsent(task.getApprovalId(), k -> new ArrayList<>()).add(task);
             }
         }
-        if (!pageApprovalIds.isEmpty()) {
-            approvalMapper.selectBatchIds(pageApprovalIds).forEach(a -> approvalMap.put(a.getId(), a));
+        for (Long approvalId : approvalIds) {
+            List<SurveyApprovalTask> list = grouped.getOrDefault(approvalId, List.of());
+            SurveyApprovalTask chosen = null;
+            for (SurveyApprovalTask task : list) {
+                if (isUserNodeTask(task, user)) {
+                    chosen = task;
+                    break;
+                }
+            }
+            if (chosen == null && fallbackLatest && !list.isEmpty()) {
+                chosen = list.get(0);
+            }
+            result.put(approvalId, chosen);
         }
+        return result;
+    }
+
+    /**
+     * 判断审批任务是否属于当前用户的节点记录（指定人任务看处理人；角色池待处理任务看角色+机构范围）
+     */
+    private boolean isUserNodeTask(SurveyApprovalTask task, LoginUser user) {
+        if (task == null || user == null || user.getUserId() == null) {
+            return false;
+        }
+        if (task.getAssigneeId() != null) {
+            return task.getAssigneeId().equals(user.getUserId());
+        }
+        if (!Integer.valueOf(TASK_PENDING).equals(task.getStatus())) {
+            return false;
+        }
+        if (task.getRequiredRoleKey() == null || !rolesOf(user).contains(task.getRequiredRoleKey())) {
+            return false;
+        }
+        if ("DEPT".equals(task.getOrgScope())) {
+            return task.getOrgId() != null && task.getOrgId().equals(user.getDeptId());
+        }
+        return true;
+    }
+
+    /**
+     * 组装审批记录分页结果（审批实例 + 选中任务节点）
+     */
+    private Page<ApprovalTaskRecordDto> buildTaskRecordPage(Page<SurveyApproval> page,
+                                                            Map<Long, SurveyApprovalTask> taskMap) {
         Page<ApprovalTaskRecordDto> result = new Page<>(page.getCurrent(), page.getSize(), page.getTotal());
         List<ApprovalTaskRecordDto> records = new ArrayList<>(page.getRecords().size());
-        for (SurveyApprovalTask task : page.getRecords()) {
-            records.add(toTaskRecord(approvalMap.get(task.getApprovalId()), task));
+        for (SurveyApproval approval : page.getRecords()) {
+            SurveyApprovalTask task = approval.getId() == null ? null : taskMap.get(approval.getId());
+            records.add(toTaskRecord(approval, task));
         }
         result.setRecords(records);
+        return result;
+    }
+
+    /**
+     * 构造空分页结果
+     */
+    private Page<ApprovalTaskRecordDto> emptyTaskRecordPage(PageQuery pageQuery) {
+        Page<Object> empty = pageQuery == null ? new Page<>(1, 10, 0) : pageQuery.build();
+        Page<ApprovalTaskRecordDto> result = new Page<>(empty.getCurrent(), empty.getSize(), 0);
+        result.setRecords(new ArrayList<>());
         return result;
     }
 
@@ -476,12 +606,12 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
             .in(SurveyApprovalTask::getStatus, Arrays.asList(TASK_PASSED, TASK_REJECTED))
             .ge(q.getCreateTimeStart() != null, SurveyApprovalTask::getCreateTime, q.getCreateTimeStart())
             .le(q.getCreateTimeEnd() != null, SurveyApprovalTask::getCreateTime, q.getCreateTimeEnd())));
-        // 全部审批中/已通过：按审批实例状态统计
-        dto.setTotalApprovingCount(approvalMapper.selectCount(Wrappers.<SurveyApproval>lambdaQuery()
+        // 全部审批中/已通过：按审批实例状态统计（带审批表数据权限）
+        dto.setTotalApprovingCount(approvalMapper.selectCountDataScope(Wrappers.<SurveyApproval>lambdaQuery()
             .eq(SurveyApproval::getStatus, APPROVAL_RUNNING)
             .ge(q.getCreateTimeStart() != null, SurveyApproval::getCreateTime, q.getCreateTimeStart())
             .le(q.getCreateTimeEnd() != null, SurveyApproval::getCreateTime, q.getCreateTimeEnd())));
-        dto.setTotalApprovedCount(approvalMapper.selectCount(Wrappers.<SurveyApproval>lambdaQuery()
+        dto.setTotalApprovedCount(approvalMapper.selectCountDataScope(Wrappers.<SurveyApproval>lambdaQuery()
             .eq(SurveyApproval::getStatus, APPROVAL_PASSED)
             .ge(q.getCreateTimeStart() != null, SurveyApproval::getCreateTime, q.getCreateTimeStart())
             .le(q.getCreateTimeEnd() != null, SurveyApproval::getCreateTime, q.getCreateTimeEnd())));
@@ -550,6 +680,11 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
             dto.setSubmitTime(approval.getSubmitTime());
             dto.setFinishTime(approval.getFinishTime());
             dto.setStatus(approval.getStatus());
+            // 当前审批状态等同问卷版本审批状态：按最新审批实例状态 + 当前层级推导，而非具体任务状态
+            ApprovalCurrentStatusEnum currentStatus = ApprovalCurrentStatusEnum.resolve(
+                approval.getStatus(), approval.getCurrentLevel());
+            dto.setCurrentApprovalStatus(currentStatus == null ? null : currentStatus.getCode());
+            dto.setCurrentApprovalStatusLabel(currentStatus == null ? "" : currentStatus.getLabel());
             dto.setCurrentLevel(approval.getCurrentLevel());
             dto.setTotalLevels(approval.getTotalLevels());
         }
@@ -602,10 +737,10 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
      * 计算版本下一次提交的审批轮次序号
      */
     private int nextSubmitSeq(Long versionId) {
-        SurveyApproval last = approvalMapper.selectOne(Wrappers.<SurveyApproval>lambdaQuery()
+        SurveyApproval last = DataPermissionHelper.ignore(() -> approvalMapper.selectOne(Wrappers.<SurveyApproval>lambdaQuery()
             .eq(SurveyApproval::getVersionId, versionId)
             .orderByDesc(SurveyApproval::getSubmitSeq)
-            .last("limit 1"));
+            .last("limit 1")));
         return last == null || last.getSubmitSeq() == null ? 1 : last.getSubmitSeq() + 1;
     }
 
@@ -1265,10 +1400,11 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
         if (surveyId == null) {
             return List.of();
         }
-        List<SurveyApproval> approvals = approvalMapper.selectList(Wrappers.<SurveyApproval>lambdaQuery()
+        // 内部摘要查询忽略审批表数据权限：版本历史列表按问卷范围返回审批人摘要
+        List<SurveyApproval> approvals = DataPermissionHelper.ignore(() -> approvalMapper.selectList(Wrappers.<SurveyApproval>lambdaQuery()
             .eq(SurveyApproval::getSurveyId, surveyId)
             .orderByAsc(SurveyApproval::getSubmitSeq)
-            .orderByAsc(SurveyApproval::getId));
+            .orderByAsc(SurveyApproval::getId)));
         if (approvals.isEmpty()) {
             return List.of();
         }

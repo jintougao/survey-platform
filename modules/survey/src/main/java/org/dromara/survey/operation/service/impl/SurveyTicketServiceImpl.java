@@ -8,6 +8,7 @@ import org.dromara.common.core.exception.ServiceException;
 import org.dromara.common.core.utils.MapstructUtils;
 import org.dromara.common.core.utils.StringUtils;
 import org.dromara.common.mybatis.core.page.PageQuery;
+import org.dromara.common.mybatis.helper.DataPermissionHelper;
 import org.dromara.common.satoken.utils.LoginHelper;
 import org.dromara.survey.collect.domain.SurveyAnswer;
 import org.dromara.survey.collect.mapper.SurveyAnswerMapper;
@@ -64,7 +65,8 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
      */
     @Override
     public Page<SurveyTicketDto> page(SurveyTicketDto query, PageQuery pageQuery) {
-        Page<SurveyTicket> page = ticketMapper.selectPage(pageQuery.build(), buildQueryWrapper(query));
+        // 工单列表按数据权限过滤（责任科室/创建人或处理人）
+        Page<SurveyTicket> page = ticketMapper.selectPageDataScope(pageQuery.build(), buildQueryWrapper(query));
         Page<SurveyTicketDto> result = new Page<>(page.getCurrent(), page.getSize(), page.getTotal());
         List<SurveyTicketDto> records = new ArrayList<>();
         for (SurveyTicket entity : page.getRecords()) {
@@ -259,7 +261,8 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
         if (existSource == null || existSource.getTicketId() == null) {
             return null;
         }
-        SurveyTicket existTicket = ticketMapper.selectById(existSource.getTicketId());
+        // 内部幂等去重查询忽略数据权限：需按去重键全局判断是否已有工单
+        SurveyTicket existTicket = DataPermissionHelper.ignore(() -> ticketMapper.selectById(existSource.getTicketId()));
         boolean closed = existTicket != null && Integer.valueOf(4).equals(existTicket.getStatus());
         return buildCreateResult(existSource.getTicketId(), true, closed);
     }
@@ -602,10 +605,11 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
     }
 
     /**
-     * 获取工单实体，不存在或已删除时抛出异常
+     * 获取工单实体，不存在、已作废或超出数据权限时抛出异常
      */
     private SurveyTicket requireTicket(Long id) {
-        SurveyTicket ticket = id == null ? null : ticketMapper.selectById(id);
+        // 工单详情与流转操作按数据权限校验可见性（责任科室/创建人或处理人）
+        SurveyTicket ticket = id == null ? null : ticketMapper.selectByIdDataScope(id);
         // 不存在或已作废（status=9）视为无效工单
         if (ticket == null || Integer.valueOf(9).equals(ticket.getStatus())) {
             throw new ServiceException("工单不存在");
@@ -618,9 +622,9 @@ public class SurveyTicketServiceImpl implements ISurveyTicketService {
      */
     private String generateTicketNo() {
         String date = new SimpleDateFormat("yyyyMMdd").format(new Date());
-        // 按当日已建工单数递增当日序号，形如 TKyyyyMMdd0001
-        Long count = ticketMapper.selectCount(Wrappers.<SurveyTicket>lambdaQuery()
-            .likeRight(SurveyTicket::getTicketNo, "TK" + date));
+        // 按当日已建工单数递增当日序号，形如 TKyyyyMMdd0001（编号生成需全量计数，忽略数据权限）
+        Long count = DataPermissionHelper.ignore(() -> ticketMapper.selectCount(Wrappers.<SurveyTicket>lambdaQuery()
+            .likeRight(SurveyTicket::getTicketNo, "TK" + date)));
         long seq = (count == null ? 0 : count) + 1;
         return "TK" + date + String.format("%04d", seq);
     }

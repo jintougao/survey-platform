@@ -81,8 +81,8 @@ public class SurveyAnalysisServiceImpl implements ISurveyAnalysisService {
         }
         dto.setAvgDurationSeconds(durationCount == 0 ? null
             : BigDecimal.valueOf(durationSum).divide(BigDecimal.valueOf(durationCount), 2, RoundingMode.HALF_UP));
-        // 待处理工单：排除已完成(4)与已关闭(9)状态
-        dto.setPendingTicketCount(ticketMapper.selectCount(Wrappers.<SurveyTicket>lambdaQuery()
+        // 待处理工单：排除已完成(4)与已关闭(9)状态，按工单数据权限过滤
+        dto.setPendingTicketCount(ticketMapper.selectCountDataScope(Wrappers.<SurveyTicket>lambdaQuery()
             .notIn(SurveyTicket::getStatus, List.of(4, 9))));
         // 覆盖问卷数：按 surveyId 去重
         dto.setSurveyCount(answers.stream().map(SurveyAnswer::getSurveyId).distinct().count());

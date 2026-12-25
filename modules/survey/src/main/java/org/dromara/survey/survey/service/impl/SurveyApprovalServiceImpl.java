@@ -97,7 +97,7 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
     private final ISurveyNotificationService notificationService;
     private final ApplicationEventPublisher eventPublisher;
 
-    private record FlowNode(int level, String roleKey, List<Long> userIds, String orgScope) {
+    private record FlowNode(int level, String roleKey, List<Long> userIds, String orgScope, Long orgId, String orgName) {
     }
 
     /** 审批参与人快照：用于审批人匹配与自动通过落库（提交人身份在逐层激活时保持不变） */
@@ -135,14 +135,17 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
         // §5.2 / §5.16 版本设置与逻辑规则配置态校验（提交审批前必须通过）
         versionService.validateSettingsForSubmit(versionId);
         questionService.validateQuestionConfigForSubmit(versionId);
-        // 一级审批按提交人所在科室匹配科室领导（提交人无科室时回退问卷归属科室）
+        // 审批流程按问卷归属科室匹配 SurveyApprovalFlow（问卷归属科室为空时回退提交人所在科室）
         Long submitterDeptId = user.getDeptId() != null ? user.getDeptId() : survey.getDeptId();
         String submitterDeptName = user.getDeptId() != null && StringUtils.isNotBlank(user.getDeptName())
             ? user.getDeptName() : survey.getDeptName();
-        List<FlowNode> nodes = resolveNodes(submitterDeptId);
-        // §3.5.1 orgScope=DEPT 要求提交人所在科室非空
-        if (submitterDeptId == null && nodes.stream().anyMatch(n -> "DEPT".equals(n.orgScope()))) {
-            throw new ServiceException("提交人所属科室为空，无法匹配科室审批人");
+        Long flowDeptId = survey.getDeptId() != null ? survey.getDeptId() : user.getDeptId();
+        String flowDeptName = survey.getDeptId() != null && StringUtils.isNotBlank(survey.getDeptName())
+            ? survey.getDeptName() : user.getDeptName();
+        List<FlowNode> nodes = resolveNodes(flowDeptId, flowDeptName);
+        // §3.5.1 orgScope=DEPT 要求审批科室（问卷归属科室）非空
+        if (flowDeptId == null && nodes.stream().anyMatch(n -> "DEPT".equals(n.orgScope()))) {
+            throw new ServiceException("问卷归属科室为空，无法匹配科室审批人");
         }
         int totalLevels = nodes.stream().mapToInt(FlowNode::level).max().orElse(2);
         Date now = new Date();
@@ -235,7 +238,11 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
         task.setComment(comment);
         taskMapper.updateById(task);
         notificationService.finishTodo(task.getId(), actorId, ISurveyNotificationService.TODO_HANDLED);
-        // 同层仍有未处理任务：等待其他审批人，暂不流转
+        // 或签（task_mode=1）：本层任一审批人通过即视为该层完成，同层其余待处理任务置为已失效
+        if (Integer.valueOf(1).equals(task.getTaskMode())) {
+            invalidateOtherPendingTasks(approval.getId(), task.getLevelNo(), task.getId());
+        }
+        // 同层仍有未处理任务（会签）：等待其他审批人，暂不流转
         if (!allTasksDone(approval.getId(), task.getLevelNo())) {
             return;
         }
@@ -747,7 +754,7 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
     /**
      * 解析适用的审批节点（优先科室配置，其次全局默认配置）
      */
-    private List<FlowNode> resolveNodes(Long deptId) {
+    private List<FlowNode> resolveNodes(Long deptId, String deptName) {
         ApprovalFlowDto flow = flowService.resolveActiveFlow(deptId);
         // 无流程配置时回退默认两级角色：科室领导 / 院级管理员
         int t1 = 1;
@@ -769,9 +776,9 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
             }
         }
         List<FlowNode> nodes = new ArrayList<>();
-        // 审批人类型 1=角色池（roleKey），2=指定用户（解析 userIds）；一级限本部门，二级全局
-        nodes.add(new FlowNode(1, t1 == 1 ? v1.trim() : null, t1 == 2 ? parseUserIds(v1) : List.of(), "DEPT"));
-        nodes.add(new FlowNode(2, t2 == 1 ? v2.trim() : null, t2 == 2 ? parseUserIds(v2) : List.of(), "GLOBAL"));
+        // 审批人类型 1=角色池（roleKey），2=指定用户（解析 userIds）；一级限问卷归属科室，二级全局
+        nodes.add(new FlowNode(1, t1 == 1 ? v1.trim() : null, t1 == 2 ? parseUserIds(v1) : List.of(), "DEPT", deptId, deptName));
+        nodes.add(new FlowNode(2, t2 == 1 ? v2.trim() : null, t2 == 2 ? parseUserIds(v2) : List.of(), "GLOBAL", null, null));
         return nodes;
     }
 
@@ -845,7 +852,7 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
                         idNode.forEach(item -> ids.add(item.asLong()));
                     }
                     nodes.add(new FlowNode(n.path("level").asInt(), n.path("roleKey").asText(null),
-                        ids, n.path("orgScope").asText("GLOBAL")));
+                        ids, n.path("orgScope").asText("GLOBAL"), null, null));
                 }
             }
         } catch (Exception e) {
@@ -867,19 +874,22 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
             if (node.level() != level) {
                 continue;
             }
-            if (matches(node, submitter, approval.getOrgId())) {
+            // 节点机构取快照中的节点机构（一级=问卷归属科室），缺失时回退审批单机构快照
+            Long orgId = node.orgId() != null ? node.orgId() : approval.getOrgId();
+            String orgName = node.orgId() != null ? node.orgName() : approval.getOrgName();
+            if (matches(node, submitter, orgId)) {
                 // §3.5.1 提交人即当前层审批人：写一条已通过任务（assignee=提交人、act_time=提交时间、comment=提示语）
                 String msg = autoPassMessage(node, roleNames);
-                insertTask(approval, node, TASK_PASSED, submitter.userId(), submitter.name(), msg, actTime);
+                insertTask(approval, node, TASK_PASSED, submitter.userId(), submitter.name(), msg, actTime, orgId, orgName);
                 autoPassed.add(msg);
             } else if (!node.userIds().isEmpty()) {
                 // 指定用户审批：每个用户一条待办任务（或签）
                 for (Long uid : node.userIds()) {
-                    insertTask(approval, node, TASK_PENDING, uid, null, null, actTime);
+                    insertTask(approval, node, TASK_PENDING, uid, null, null, actTime, orgId, orgName);
                 }
             } else {
                 // 角色池审批：assignee 为空，由具备角色（且符合机构范围）的审批人认领
-                insertTask(approval, node, TASK_PENDING, null, null, null, actTime);
+                insertTask(approval, node, TASK_PENDING, null, null, null, actTime, orgId, orgName);
             }
         }
         return autoPassed;
@@ -889,15 +899,15 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
      * 写入单条审批任务
      */
     private void insertTask(SurveyApproval approval, FlowNode node, int status, Long assigneeId,
-                            String assigneeName, String comment, Date now) {
+                            String assigneeName, String comment, Date now, Long orgId, String orgName) {
         SurveyApprovalTask task = new SurveyApprovalTask();
         task.setApprovalId(approval.getId());
         task.setLevelNo(node.level());
         task.setTaskMode(1);
         task.setRequiredRoleKey(node.roleKey());
         task.setOrgScope(node.orgScope());
-        task.setOrgId(approval.getOrgId());
-        task.setOrgName(approval.getOrgName());
+        task.setOrgId(orgId);
+        task.setOrgName(orgName);
         task.setAssigneeId(assigneeId);
         task.setAssigneeName(assigneeName);
         task.setStatus(status);
@@ -944,10 +954,10 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
         return "提交人与" + roleName + "为同一人，" + roleName + "审批默认通过";
     }
 
-    /** 加载 roleKey → roleName 映射（生成自动通过提示语） */
+    /** 加载 roleKey → roleName 映射（生成自动通过提示语；角色查询忽略数据权限，避免非全局范围用户查不到业务角色） */
     private Map<String, String> loadRoleNames() {
         Map<String, String> map = new HashMap<>();
-        for (SysRoleVo role : roleService.selectRoleAll()) {
+        for (SysRoleVo role : DataPermissionHelper.ignore(roleService::selectRoleAll)) {
             if (role != null && StringUtils.isNotBlank(role.getRoleKey()) && StringUtils.isNotBlank(role.getRoleName())) {
                 map.putIfAbsent(role.getRoleKey().trim(), role.getRoleName().trim());
             }
@@ -961,8 +971,8 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
         if (submitterId == null) {
             return new ApprovalActor(null, approval.getSubmitterName(), Set.of(), null);
         }
-        Set<String> roles = roleService.selectRolePermissionByUserId(submitterId);
-        SysUserVo sysUser = userService.selectUserById(submitterId);
+        Set<String> roles = DataPermissionHelper.ignore(() -> roleService.selectRolePermissionByUserId(submitterId));
+        SysUserVo sysUser = DataPermissionHelper.ignore(() -> userService.selectUserById(submitterId));
         String name = sysUser != null && StringUtils.isNotBlank(sysUser.getNickName())
             ? sysUser.getNickName() : approval.getSubmitterName();
         Long deptId = sysUser == null ? null : sysUser.getDeptId();
@@ -1028,6 +1038,21 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
         List<SurveyApprovalTask> pending = taskMapper.selectList(Wrappers.<SurveyApprovalTask>lambdaQuery()
             .eq(SurveyApprovalTask::getApprovalId, approvalId)
             .eq(SurveyApprovalTask::getStatus, TASK_PENDING));
+        for (SurveyApprovalTask task : pending) {
+            task.setStatus(TASK_INVALID);
+            taskMapper.updateById(task);
+        }
+    }
+
+    /**
+     * 将同层其他待处理任务置为已失效（或签：任一审批人通过后同层其余候选任务失效）
+     */
+    private void invalidateOtherPendingTasks(Long approvalId, Integer levelNo, Long excludeTaskId) {
+        List<SurveyApprovalTask> pending = taskMapper.selectList(Wrappers.<SurveyApprovalTask>lambdaQuery()
+            .eq(SurveyApprovalTask::getApprovalId, approvalId)
+            .eq(SurveyApprovalTask::getLevelNo, levelNo)
+            .eq(SurveyApprovalTask::getStatus, TASK_PENDING)
+            .ne(excludeTaskId != null, SurveyApprovalTask::getId, excludeTaskId));
         for (SurveyApprovalTask task : pending) {
             task.setStatus(TASK_INVALID);
             taskMapper.updateById(task);
@@ -1108,13 +1133,13 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
     }
 
     /**
-     * 按角色标识查询角色ID
+     * 按角色标识查询角色ID（忽略数据权限，保证审批人解析对所有提交人/审批人一致）
      */
     private Long findRoleIdByKey(String roleKey) {
         if (StringUtils.isBlank(roleKey)) {
             return null;
         }
-        for (SysRoleVo role : roleService.selectRoleAll()) {
+        for (SysRoleVo role : DataPermissionHelper.ignore(roleService::selectRoleAll)) {
             if (role != null && roleKey.equals(role.getRoleKey())) {
                 return role.getRoleId();
             }
@@ -1133,7 +1158,7 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
         if (task.getAssigneeId() != null) {
             String name = task.getAssigneeName();
             if (StringUtils.isBlank(name)) {
-                name = displayName(userService.selectUserById(task.getAssigneeId()));
+                name = displayName(DataPermissionHelper.ignore(() -> userService.selectUserById(task.getAssigneeId())));
             }
             if (StringUtils.isBlank(name)) {
                 name = "用户" + task.getAssigneeId();
@@ -1153,12 +1178,13 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
         if (roleId == null) {
             return result;
         }
-        for (SysUserVo user : userService.selectUsersByRoleId(roleId)) {
+        for (SysUserVo user : DataPermissionHelper.ignore(() -> userService.selectUsersByRoleId(roleId))) {
             if (user == null || user.getUserId() == null) {
                 continue;
             }
-            if ("DEPT".equals(task.getOrgScope()) && task.getOrgId() != null
-                && !task.getOrgId().equals(user.getDeptId())) {
+            // DEPT 范围要求审批人属于任务所属科室；任务机构缺失时 fail-closed 不参与
+            if ("DEPT".equals(task.getOrgScope())
+                && (task.getOrgId() == null || !task.getOrgId().equals(user.getDeptId()))) {
                 continue;
             }
             result.put(user.getUserId(), displayName(user));
@@ -1182,7 +1208,7 @@ public class SurveyApprovalServiceImpl implements ISurveyApprovalService {
             } else if (task.getAssigneeId() != null) {
                 String name = task.getAssigneeName();
                 if (StringUtils.isBlank(name)) {
-                    name = displayName(userService.selectUserById(task.getAssigneeId()));
+                    name = displayName(DataPermissionHelper.ignore(() -> userService.selectUserById(task.getAssigneeId())));
                 }
                 if (StringUtils.isBlank(name)) {
                     name = "用户" + task.getAssigneeId();

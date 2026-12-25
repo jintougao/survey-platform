@@ -11,6 +11,7 @@ import java.util.Date;
  */
 @Data
 public class ApprovalFlowVo implements Serializable {
+
     @Serial
     private static final long serialVersionUID = 1L;
     /**

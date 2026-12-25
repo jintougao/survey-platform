@@ -13,8 +13,6 @@ import org.dromara.common.mybatis.core.page.TableDataInfo;
 import org.dromara.common.web.core.BaseController;
 import org.dromara.survey.survey.domain.dto.ApprovalTaskRecordDto;
 import org.dromara.survey.survey.domain.vo.ApprovalActionVo;
-import org.dromara.survey.survey.domain.vo.ApprovalStatQueryVo;
-import org.dromara.survey.survey.domain.vo.ApprovalStatVo;
 import org.dromara.survey.survey.domain.vo.ApprovalTaskQueryVo;
 import org.dromara.survey.survey.domain.vo.ApprovalTaskRecordVo;
 import org.dromara.survey.survey.domain.vo.ApprovalVo;

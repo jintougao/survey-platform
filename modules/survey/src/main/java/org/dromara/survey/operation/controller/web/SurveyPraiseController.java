@@ -51,6 +51,16 @@ public class SurveyPraiseController extends BaseController {
     }
 
     /**
+     * 查询表扬记录详情
+     */
+    @SaCheckPermission("survey:praise:list")
+    @GetMapping("/{id}")
+    public R<SurveyPraiseVo> detail(@PathVariable Long id) {
+        SurveyPraiseDto dto = praiseService.get(id);
+        return R.ok(dto == null ? null : VoConverter.toVo(dto, SurveyPraiseVo.class));
+    }
+
+    /**
      * 查询表扬统计
      */
     @SaCheckPermission("survey:praise:stats")

@@ -1,6 +1,8 @@
 package org.dromara.survey.survey.domain.vo;
 
+import io.github.linpeilie.annotations.AutoMapper;
 import lombok.Data;
+import org.dromara.survey.survey.domain.dto.QuestionBatchSaveDto;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -10,6 +12,7 @@ import java.util.List;
  * 题目批量设计入参 VO：同时新增/修改题目并保存题目间逻辑关系
  */
 @Data
+@AutoMapper(target = QuestionBatchSaveDto.class, reverseConvertGenerate = false)
 public class QuestionBatchSaveVo implements Serializable {
 
     @Serial

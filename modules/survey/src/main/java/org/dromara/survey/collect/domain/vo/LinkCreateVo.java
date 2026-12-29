@@ -1,12 +1,15 @@
 package org.dromara.survey.collect.domain.vo;
 
+import io.github.linpeilie.annotations.AutoMapper;
 import lombok.Data;
+import org.dromara.survey.collect.domain.dto.LinkCreateDto;
 
 import java.io.Serial;
 import java.io.Serializable;
 import java.util.Date;
 
 @Data
+@AutoMapper(target = LinkCreateDto.class)
 public class LinkCreateVo implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;

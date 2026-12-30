@@ -1,11 +1,14 @@
 package org.dromara.survey.operation.domain.vo;
 
+import io.github.linpeilie.annotations.AutoMapper;
 import lombok.Data;
+import org.dromara.survey.operation.domain.dto.TicketCandidateDto;
 
 import java.io.Serial;
 import java.io.Serializable;
 
 @Data
+@AutoMapper(target = TicketCandidateDto.class)
 public class TicketCandidateVo implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;

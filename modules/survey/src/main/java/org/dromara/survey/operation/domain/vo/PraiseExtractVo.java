@@ -1,11 +1,14 @@
 package org.dromara.survey.operation.domain.vo;
 
+import io.github.linpeilie.annotations.AutoMapper;
 import lombok.Data;
+import org.dromara.survey.operation.domain.dto.PraiseExtractDto;
 
 import java.io.Serial;
 import java.io.Serializable;
 
 @Data
+@AutoMapper(target = PraiseExtractDto.class)
 public class PraiseExtractVo implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
